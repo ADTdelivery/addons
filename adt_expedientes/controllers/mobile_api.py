@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 from werkzeug.datastructures import FileStorage
 import logging
 
+from .json_utils import json_safe
+
 _logger = logging.getLogger(__name__)
 
 # Pasaporte deshabilitado: los datos históricos se conservan (solo lectura), pero la
@@ -160,6 +162,7 @@ class AdtExpedientesMobileAPI(http.Controller):
     # Token endpoints MEJORADOS
     # -----------------------------
     @http.route('/adt_expedientes/mobile/token/create', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def create_token(self, db=None, login=None, password=None, device_info=None, days_valid=30, **kwargs):
         """
         Genera un token seguro para autenticación móvil.
@@ -269,6 +272,7 @@ class AdtExpedientesMobileAPI(http.Controller):
             }
 
     @http.route('/adt_expedientes/mobile/token/revoke', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def revoke_token(self, token=None, **kwargs):
         """
         Revoca un token (logout desde app).
@@ -352,6 +356,7 @@ class AdtExpedientesMobileAPI(http.Controller):
         return default
 
     @http.route('/adt_expedientes/mobile/partner/find_by_dni', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def partner_find_by_dni(self, dni=None, **kwargs):
         """Find a partner by document_number (dni).
         Request: {"dni": "12345678"} or form/query param document_number
@@ -470,6 +475,7 @@ class AdtExpedientesMobileAPI(http.Controller):
         return {'success': True, 'data': data}
 
     @http.route('/adt_expedientes/mobile/partner/create', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def partner_create(self, vals=None, **kwargs):
         """Create a partner/contact. Accepts partial data.
         Accepts country/state as codes or ids. Example:
@@ -692,6 +698,7 @@ class AdtExpedientesMobileAPI(http.Controller):
 
     # Expediente (case) management - incremental
     @http.route('/adt_expedientes/mobile/expediente/create', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def expediente_create(self, vals=None, **kwargs):
         """Create an expediente (partial). Expected minimal vals: {'cliente_id': <partner_id>}.
         Accepts multiple payload formats:
@@ -772,6 +779,7 @@ class AdtExpedientesMobileAPI(http.Controller):
             return {'success': False, 'error': str(e)}
 
     @http.route('/adt_expedientes/mobile/expediente/update', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def expediente_update(self, expediente_id=None, vals=None, **kwargs):
         """Partial update: app can send any fields to update an existing expediente.
         """
@@ -819,6 +827,7 @@ class AdtExpedientesMobileAPI(http.Controller):
             return {'success': False, 'error': str(e)}
 
     @http.route('/adt_expedientes/mobile/expediente/get', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def expediente_get(self, expediente_id=None, **kwargs):
         # 🔒 VALIDACIÓN DE AUTENTICACIÓN
         user, err = self._ensure_auth()
@@ -848,6 +857,7 @@ class AdtExpedientesMobileAPI(http.Controller):
 
     # File upload helper: upload a binary field (single image) for an expediente
     @http.route('/adt_expedientes/mobile/expediente/upload_image', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def expediente_upload_image(self, expediente_id=None, field_name=None, image_base64=None, **kwargs):
         """Upload a base64 image and write to the given binary field on the expediente.
         Example: {expediente_id: 10, field_name: 'foto_dni_frente', image_base64: '<base64>'}
@@ -889,6 +899,7 @@ class AdtExpedientesMobileAPI(http.Controller):
             return {'success': False, 'error': str(e)}
 
     @http.route('/adt_expedientes/mobile/expediente/parentesco_options', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def expediente_parentesco_options(self, **kwargs):
         """Opciones de parentesco del beneficiario: [{value, label}, ...]."""
         # 🔒 VALIDACIÓN DE AUTENTICACIÓN
@@ -901,6 +912,7 @@ class AdtExpedientesMobileAPI(http.Controller):
 
     # Endpoint to mark a document state (aceptado/rechazado) optionally with an observation
     @http.route('/adt_expedientes/mobile/expediente/set_doc_state', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def expediente_set_doc_state(self, expediente_id=None, field_state=None, state=None, obs=None, **kwargs):
         """Example: {expediente_id:10, field_state: 'estado_foto_dni', state:'aceptado', obs:'OK'}"""
         # 🔒 VALIDACIÓN DE AUTENTICACIÓN
@@ -939,6 +951,7 @@ class AdtExpedientesMobileAPI(http.Controller):
 
     # Finalize fase final
     @http.route('/adt_expedientes/mobile/expediente/finalize', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def expediente_finalize(self, expediente_id=None, **kwargs):
         # 🔒 VALIDACIÓN DE AUTENTICACIÓN
         user, err = self._ensure_auth()
@@ -958,6 +971,7 @@ class AdtExpedientesMobileAPI(http.Controller):
 
     # List expedientes for a partner
     @http.route('/adt_expedientes/mobile/partner/expedientes', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def partner_expedientes(self, partner_id=None, **kwargs):
         # 🔒 VALIDACIÓN DE AUTENTICACIÓN
         user, err = self._ensure_auth()
@@ -978,6 +992,7 @@ class AdtExpedientesMobileAPI(http.Controller):
     # Progress endpoint (checks missing fields according to rules)
     # -----------------------------
     @http.route('/adt_expedientes/mobile/expediente/progress', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def expediente_progress(self, expediente_id=None, **kwargs):
         # 🔒 VALIDACIÓN DE AUTENTICACIÓN
         user, err = self._ensure_auth()
@@ -1035,6 +1050,7 @@ class AdtExpedientesMobileAPI(http.Controller):
     # Multipart upload endpoint (for clients that prefer multipart/form-data)
     # -----------------------------
     @http.route('/adt_expedientes/mobile/expediente/upload_image_multipart', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def expediente_upload_image_multipart(self, expediente_id=None, field_name=None, image_base64=None, **kwargs):
         """Upload image: accepts either JSON with base64 or multipart/form-data.
         JSON example: {"expediente_id": 34, "field_name": "foto_dni_frente", "image_base64": "<base64>"}
@@ -1086,6 +1102,7 @@ class AdtExpedientesMobileAPI(http.Controller):
             return {'success': False, 'error': str(e)}
 
     @http.route('/adt_expedientes/mobile/expedientes/by_asesora', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe(models=('adt.expediente',))
     def expedientes_by_asesora(self, asesora_id=None, **kwargs):
         """
         Return expedientes for an asesora (agent) with detailed payload so the mobile app can show which fields are missing.
@@ -1241,6 +1258,7 @@ class AdtExpedientesMobileAPI(http.Controller):
         return {'success': True, 'data': data}
 
     @http.route('/adt_expedientes/mobile/partner/card', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def partner_card(self, partner_id=None, **kwargs):
         """Return lightweight partner info and the number of expedientes associated.
 
@@ -1324,6 +1342,7 @@ class AdtExpedientesMobileAPI(http.Controller):
         return {'success': True, 'data': {'partner': partner_data, 'expedientes': expedientes}}
 
     @http.route('/adt_expedientes/mobile/partner/search_by_dni', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def partner_search_by_dni(self, query=None, limit=50, **kwargs):
         """Search partners by partial document_number (dni). Minimum 5 characters required.
         Request example: {"query": "77100"}
@@ -1412,6 +1431,7 @@ class AdtExpedientesMobileAPI(http.Controller):
         return {'success': True, 'data': data}
 
     @http.route('/adt_expedientes/mobile/partner/update', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def partner_update(self, partner_id=None, vals=None, **kwargs):
         """Update an existing partner (partial). Accepts partner_id (id or numeric string) or document_number/dni to find the partner.
         Body examples:
@@ -1617,6 +1637,7 @@ class AdtExpedientesMobileAPI(http.Controller):
             return {'success': False, 'error': str(e)}
 
     @http.route('/adt_expedientes/mobile/expediente/summary_by_asesora', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def expediente_summary_by_asesora(self, asesora_id=None, **kwargs):
         """
         Return a structured summary of expedientes for an asesora for mobile consumption.
@@ -1865,6 +1886,7 @@ class AdtExpedientesMobileAPI(http.Controller):
         return {'success': True, 'data': results}
 
     @http.route('/adt_expedientes/mobile/expediente/download_pdf', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
     def expediente_download_pdf(self, expediente_id=None, **kwargs):
         """Return expediente PDF as base64 so the mobile app can save/download it locally.
 
