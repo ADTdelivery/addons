@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- Carga masiva de cuotas (extractos bancarios). Barra superior y botones de
+         "Cartera y financieras" (.adt_cart, de adt_comercial). El contenido lo pinta el JS:
+         «Subir», «Historial» o el informe de una carga. -->
+    <t t-name="adt_flota_360.CargaCuotas">
+        <div class="o_action adt_cart adt_ccu">
+            <div class="adt_cart__scroll" data-ref="scroll">
+                <header class="adt_cart__header adt_ccu__header">
+                    <div class="adt_ccu__top">
+                        <div class="adt_cart__titlebar">
+                            <h1 class="adt_cart__title">Carga masiva de cuotas</h1>
+                            <span class="adt_cart__subtitle">Extractos bancarios → cuotas, moras e informe para cobranzas</span>
+                        </div>
+                        <nav class="adt_ccu__nav" aria-label="Secciones">
+                            <button type="button" class="adt_cart__chip" data-vista="subir">
+                                <i class="fa fa-cloud-upload" aria-hidden="true"/> Subir</button>
+                            <button type="button" class="adt_cart__chip" data-vista="historial">
+                                <i class="fa fa-history" aria-hidden="true"/> Historial</button>
+                        </nav>
+                    </div>
+                </header>
+                <div class="adt_ccu__body" data-ref="main"/>
+                <input type="file" class="d-none" data-ref="archivo" accept=".xlsx,.xls,.csv"/>
+            </div>
+        </div>
+    </t>
+
+</templates>

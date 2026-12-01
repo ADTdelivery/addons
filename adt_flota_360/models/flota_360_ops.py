@@ -11,10 +11,12 @@
   adt.comercial.cuentas.generar_cuotas) y creación de la cuenta.
 """
 import base64
+import re
 from datetime import timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.osv import expression
 
 from .flota_360 import EXPEDIENTE_NIVEL
 
@@ -342,6 +344,10 @@ class AdtFlota360Ops(models.AbstractModel):
             for n in nombres:
                 if n == 'city' and 'city_id' in P._fields:
                     continue
+                # Un solo campo para el documento: `vat` (el que leen la cuenta y el cronograma); al guardar
+                # se copia a `document_number`. Con los dos visibles se llenaba uno y el otro quedaba vacío.
+                if n == 'document_number' and 'vat' in P._fields:
+                    continue
                 extra = {'label': self.CLIENTE_ETIQUETAS[n]} if n in self.CLIENTE_ETIQUETAS else {}
                 if n in filtros:
                     extra['filtros'] = filtros[n]
@@ -353,7 +359,7 @@ class AdtFlota360Ops(models.AbstractModel):
                     extra['input'] = tipos_texto[n]
                 if n == 'company_type':
                     extra.update(segmentado=True, required=True, col=2)
-                if n == 'name':
+                if n in ('name', 'vat'):
                     extra['required'] = True
                 campos.append(self._campo_spec(P, n, **extra))
             secciones.append((titulo, campos))
@@ -373,19 +379,81 @@ class AdtFlota360Ops(models.AbstractModel):
             ' ' + _('Al guardarlo volverás al crédito para asociarlo.') if params.get('credito') else '')
         return P, secciones, defaults, {}, _('Nuevo cliente'), ayuda
 
-    def _validar_cliente_nuevo(self, valores):
-        """Evita duplicar un cliente que ya existe con el mismo documento."""
-        documento = (valores.get('vat') or valores.get('document_number') or '').strip()
-        if not documento:
-            return
+    # Largo exigido por tipo de documento (código SUNAT del tipo): DNI 8 dígitos, RUC 11.
+    DOCUMENTO_DIGITOS = {'1': (8, 'DNI'), '6': (11, 'RUC')}
+
+    def _normalizar_cliente(self, vals, rec=None):
+        """Limpia el documento y lo copia entre `vat` y `document_number`.
+
+        El formulario muestra los dos campos, pero solo `document_number` es obligatorio y la cuenta
+        (cronograma, reportes) lee `vat`: si se llenaba uno solo, el DNI "no se guardaba" en el crédito."""
         P = self.env['res.partner']
-        dominio = [('vat', '=', documento)]
-        if 'document_number' in P._fields:
-            dominio = ['|', ('document_number', '=', documento)] + dominio
-        existente = P.search(dominio, limit=1)
-        if existente:
-            raise ValidationError(_('Ya existe un cliente con el documento %s: %s. Búscalo en lugar de crearlo '
-                                    'de nuevo.') % (documento, existente.display_name))
+        campos = [n for n in ('vat', 'document_number') if n in P._fields]
+        for n in campos:
+            if isinstance(vals.get(n), str):
+                vals[n] = vals[n].strip() or False
+
+        def actual(n):
+            if n in vals:
+                return vals[n]
+            return rec[n] if rec else False
+
+        if len(campos) == 2:
+            vat, doc = actual('vat'), actual('document_number')
+            if vat and not doc:
+                vals['document_number'] = vat
+            elif doc and not vat:
+                vals['vat'] = doc
+            elif vat and doc and vat != doc:
+                raise ValidationError(_('El N° de documento (%s) y el Documento de identidad (%s) no coinciden. '
+                                        'Deben ser el mismo número.') % (vat, doc))
+
+        documento = actual('vat') or actual('document_number')
+        tipo_id = actual('l10n_latam_identification_type_id')
+        if documento and tipo_id and 'l10n_latam_identification_type_id' in P._fields:
+            tipo = self.env['l10n_latam.identification.type'].browse(
+                tipo_id.id if hasattr(tipo_id, 'id') else int(tipo_id)).exists()
+            regla = self.DOCUMENTO_DIGITOS.get(getattr(tipo, 'l10n_pe_vat_code', None) or '')
+            if regla and not re.fullmatch(r'\d{%d}' % regla[0], documento):
+                raise ValidationError(_('El %s debe tener exactamente %s dígitos (ingresaste «%s»).')
+                                      % (regla[1], regla[0], documento))
+        return vals
+
+    def _validar_cliente_duplicado(self, valores, rec=None):
+        """Evita duplicar un cliente que ya existe con el mismo documento (activo o archivado).
+        Compara contra `vat` y `document_number`, y al editar excluye al propio cliente."""
+        P = self.env['res.partner'].with_context(active_test=False)
+        documentos = {(valores.get(n) or '').strip() for n in ('vat', 'document_number')
+                      if isinstance(valores.get(n), str)} - {''}
+        campos = [n for n in ('vat', 'document_number') if n in P._fields]
+        for documento in documentos:
+            dominio = expression.OR([[(n, '=', documento)] for n in campos])
+            if rec:
+                dominio = expression.AND([dominio, [('id', '!=', rec.id)]])
+            existente = P.search(dominio, limit=1)
+            if existente:
+                archivado = '' if existente.active else _(' (archivado en Contactos)')
+                raise ValidationError(_('Ya existe un cliente con el documento %s: %s%s. Búscalo y elígelo en '
+                                        'lugar de registrarlo de nuevo.') % (documento, existente.display_name, archivado))
+
+    def _verificar_guardado(self, rec, vals, etiquetas=None):
+        """Vuelve a leer el registro desde la base y confirma que cada dato enviado quedó guardado.
+        Si alguno quedó vacío (lo borró otra regla, onchange o un campo de solo lectura), se avisa y,
+        al lanzar el error, la transacción se revierte para no dejar un registro a medias."""
+        rec.invalidate_cache()
+        perdidos = []
+        etiquetas = etiquetas or {}
+        for nombre, valor in vals.items():
+            if nombre not in rec._fields or valor in (False, None, '', 0, 0.0):
+                continue
+            guardado = rec[nombre]
+            if rec._fields[nombre].type in ('many2one', 'many2many', 'one2many'):
+                guardado = guardado.ids
+            if not guardado:
+                perdidos.append(etiquetas.get(nombre) or rec._fields[nombre].string)
+        if perdidos:
+            raise ValidationError(_('No se pudieron guardar estos datos: %s. No se registró ningún cambio; '
+                                    'revísalos e intenta de nuevo.') % ', '.join(perdidos))
 
     def _form_expediente(self, v, res_id, params):
         E = self._modelo('adt.expediente', 'cliente_id')
@@ -467,6 +535,9 @@ class AdtFlota360Ops(models.AbstractModel):
                         if c['type'] == 'selection' and c['name'] == 'cuenta_id' and valor:
                             valor = valor[0]
                         valores[c['name']] = valor
+            # Clientes antiguos con el documento solo en `document_number`: se muestra en el campo visible.
+            if clave == 'cliente' and not valores.get('vat') and 'document_number' in rec._fields:
+                valores['vat'] = rec.document_number or False
         return {
             'clave': clave,
             'res_id': rec.id if rec else False,
@@ -526,16 +597,21 @@ class AdtFlota360Ops(models.AbstractModel):
             cuenta = self.env['adt.comercial.cuentas'].browse(vals.get('cuenta_id'))
             vals['partner_id'] = cuenta.partner_id.id
         nuevo = not (rec is not None and rec.id)
+        if clave == 'cliente':
+            existente = None if nuevo else rec
+            self._normalizar_cliente(vals, existente)
+            self._validar_cliente_duplicado(vals, existente)
         if not nuevo:
             rec.write(vals)
         else:
-            if clave == 'cliente':
-                self._validar_cliente_nuevo(vals)
             rec = Model.create(vals)
         for nombre, archivos in adjuntos.items():
             nuevos = self._crear_adjuntos(rec, archivos)
             if nuevos:
                 rec.write({nombre: [(4, a) for a in nuevos]})
+        if clave == 'cliente':
+            # Guardar, volver a leer y confirmar: ningún dato del contacto se pierde en silencio.
+            self._verificar_guardado(rec, vals, {n: c['label'] for n, c in permitidos.items()})
         return {'id': rec.id, 'nombre': rec.display_name}
 
     def _crear_adjuntos(self, rec, archivos):
@@ -898,6 +974,12 @@ class AdtFlota360Ops(models.AbstractModel):
             raise UserError(_('El cliente ya no existe.'))
         documento = p.vat or (p.document_number if 'document_number' in p._fields else '') or ''
         avisos = []
+        # El cronograma y los reportes de la cuenta toman estos datos del contacto.
+        faltan = [etiqueta for etiqueta, valor in ((_('N° de documento'), p.vat), (_('celular o teléfono'), p.mobile or p.phone),
+                                                    (_('dirección'), p.street)) if not valor]
+        if faltan:
+            avisos.append(_('Al cliente le falta: %s. Complétalo en Contactos para que aparezca en el cronograma.')
+                          % ', '.join(faltan))
         Cuenta = self._modelo('adt.comercial.cuentas', 'vehiculo_id')
         if Cuenta is not None:
             otras = Cuenta.search([('partner_id', '=', p.id), ('vehiculo_id', '!=', v.id),

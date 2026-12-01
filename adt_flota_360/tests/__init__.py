@@ -5,3 +5,6 @@ from . import test_tracking
 from . import test_carga_pdf
 from . import test_gps
 from . import test_captura_sat
+from . import test_carga_cuotas
+from . import test_planilla
+from . import test_cliente_form

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- Planilla de pagos. Barra superior y botones de "Cartera y financieras" (.adt_cart, de
+         adt_comercial). El contenido lo pinta el JS: «Planilla», «Adelantos y préstamos», «Trabajadores»
+         o «Reportes». -->
+    <t t-name="adt_flota_360.Planilla">
+        <div class="o_action adt_cart adt_pla">
+            <div class="adt_cart__scroll" data-ref="scroll">
+                <header class="adt_cart__header adt_pla__header">
+                    <div class="adt_pla__top">
+                        <div class="adt_cart__titlebar">
+                            <h1 class="adt_cart__title">Planilla de pagos</h1>
+                            <span class="adt_cart__subtitle">Sueldos fijos, básicos y comisiones · Soles (PEN)</span>
+                        </div>
+                        <nav class="adt_pla__nav" aria-label="Secciones">
+                            <button type="button" class="adt_cart__chip" data-vista="periodo">
+                                <i class="fa fa-calendar-check-o" aria-hidden="true"/> Planilla</button>
+                            <button type="button" class="adt_cart__chip" data-vista="adelantos">
+                                <i class="fa fa-money" aria-hidden="true"/> Adelantos y préstamos</button>
+                            <button type="button" class="adt_cart__chip" data-vista="trabajadores">
+                                <i class="fa fa-users" aria-hidden="true"/> Trabajadores</button>
+                            <button type="button" class="adt_cart__chip" data-vista="reportes">
+                                <i class="fa fa-bar-chart" aria-hidden="true"/> Reportes</button>
+                        </nav>
+                    </div>
+                </header>
+                <div class="adt_pla__body" data-ref="main"/>
+            </div>
+        </div>
+    </t>
+
+</templates>

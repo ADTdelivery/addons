@@ -2892,7 +2892,11 @@ odoo.define('adt_flota_360.Flota360', function (require) {
                             }).join('') + '</div>';
                         break;
                     }
-                    control = '<select class="adt_f360__input"' + attrs + '>' + (c.required ? '' : '<option value="">—</option>') +
+                    // Obligatorio sin valor: "Selecciona…" en vez de mostrar la primera opción como si estuviera elegida
+                    // (se veía cargada, pero no se enviaba al guardar).
+                    var sinValor = valor === false || valor === undefined || valor === null || valor === '';
+                    control = '<select class="adt_f360__input"' + attrs + '>' +
+                        (!c.required ? '<option value="">—</option>' : (sinValor ? '<option value="" disabled="disabled" selected="selected">Selecciona…</option>' : '')) +
                         (c.options || []).map(function (o) {
                             return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(valor) ? ' selected="selected"' : '') + '>' + esc(o[1]) + '</option>';
                         }).join('') + '</select>';
@@ -2998,6 +3002,10 @@ odoo.define('adt_flota_360.Flota360', function (require) {
                 return '';
             }
             var error = $wrap.hasClass('d-none') ? '' : this._errorCampo(c, m.valores[c.name]);
+            // Texto escrito en un selector sin elegir una opción: antes se descartaba al guardar sin avisar.
+            if (!error && c.type === 'many2one' && !m.valores[c.name] && ($wrap.find('[data-m2o] input').val() || '').trim()) {
+                error = 'Elige una opción de la lista (o borra el texto).';
+            }
             $wrap.toggleClass('is-invalid', !!error).find('.adt_f360__ferr').text(error);
             $wrap.find('[data-campo]').attr('aria-invalid', error ? 'true' : null);
             return error;
@@ -3250,9 +3258,8 @@ odoo.define('adt_flota_360.Flota360', function (require) {
                 if (!m.valores[nombre] && $input.val().trim() && original) {
                     m.valores[nombre] = original;
                     $input.val(original[1]);
-                } else if (!m.valores[nombre] && $input.val().trim()) {
-                    $input.val('');
                 }
+                // Sin selección previa el texto se conserva y el campo queda marcado (ver _marcarCampo).
                 $wrap.closest('[data-campo-wrap]').addClass('is-touched');
                 var c = self._specCampo(nombre);
                 if (c) {
@@ -3264,6 +3271,30 @@ odoo.define('adt_flota_360.Flota360', function (require) {
         },
 
         // --- Envío ---------------------------------------------------------
+
+        // Toma del formulario lo que realmente se ve escrito: el autocompletado del navegador (o pegar con
+        // el mouse) no siempre dispara 'input', y ese dato se mostraba pero no se enviaba.
+        _sincronizarForm: function () {
+            var m = this._modal;
+            var $modal = this._ref('modal');
+            m.spec.secciones.forEach(function (sec) {
+                sec.campos.forEach(function (c) {
+                    // datetime se omite: el valor por defecto llega en UTC y se convierte al enviar.
+                    if (_.contains(['many2one', 'file', 'adjuntos', 'datetime'], c.type) || c.segmentado) {
+                        return;
+                    }
+                    var el = $modal.find('[data-campo="' + c.name + '"]')[0];
+                    if (!el) {
+                        return;
+                    }
+                    if (c.type === 'boolean') {
+                        m.valores[c.name] = el.checked;
+                    } else if (el.value !== '' || m.valores[c.name]) {
+                        m.valores[c.name] = el.value;
+                    }
+                });
+            });
+        },
 
         _onSubmitModal: function (ev) {
             ev.preventDefault();
@@ -3280,6 +3311,7 @@ odoo.define('adt_flota_360.Flota360', function (require) {
                 return;
             }
             var self = this;
+            this._sincronizarForm();
             var invalidos = [];
             m.spec.secciones.forEach(function (sec) {
                 sec.campos.forEach(function (c) {

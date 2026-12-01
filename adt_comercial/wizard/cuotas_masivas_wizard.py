@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import re
 import logging
 import zipfile
@@ -203,7 +204,9 @@ def parse_fecha(valor):
     if isinstance(valor, (date, datetime)):
         return valor.date() if isinstance(valor, datetime) else valor
     s = str(valor).strip()
-    for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d-%m-%Y', '%d/%m/%y'):
+    # Sin la hora («16/03/2026 10:30», «2026-03-16T10:30:00»)
+    s = re.split(r'[\sT]', s, 1)[0] if re.match(r'^\d', s) else s
+    for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d-%m-%Y', '%d/%m/%y', '%d.%m.%Y', '%Y/%m/%d'):
         try:
             return datetime.strptime(s, fmt).date()
         except ValueError:
@@ -225,17 +228,6 @@ class CuotasMasivasWizard(models.TransientModel):
         attachment=False,
     )
     nombre_archivo = fields.Char(string='Nombre del archivo')
-
-    # ── Modo de pago ──
-    modo_pago = fields.Selection([
-        ('exactas', 'Pagar cuotas exactas'),
-        ('exceden', 'Pagar cuotas que exceden el valor'),
-    ], string='Modo de pago', default='exceden', required=True,
-       help=(
-           "Exactas: solo registra cuotas donde el monto del Excel coincide exactamente con el saldo "
-           "de la cuota en el sistema.\n"
-           "Exceden: registra cuotas donde el monto del Excel >= saldo de la cuota (lógica actual con división)."
-       ))
 
     result_message = fields.Text(string='Resultado', readonly=True)
     state = fields.Selection([
@@ -259,17 +251,21 @@ class CuotasMasivasWizard(models.TransientModel):
     # ──────────────────────────────────────────────────────────────────────────
 
     def _read_rows(self, file_data, filename):
+        """Filas de datos (sin la cabecera). Ver _read_rows_numeradas."""
+        return [row for _num, row in self._read_rows_numeradas(file_data, filename)]
+
+    def _read_rows_numeradas(self, file_data, filename):
         """
         Lee el Excel sin librerías externas:
           - .xlsx → parse manual con zipfile + xml.etree (stdlib puro)
           - .xls  → xlrd (ya incluido en Odoo 15)
-          - .csv  → csv stdlib
+          - .csv  → csv stdlib (separador «,» o «;», UTF-8 o Windows-1252)
 
-        Devuelve lista de filas a partir de la fila 2 (omite encabezado).
-        Cada fila es una lista: [fecha, descripcion, moneda, monto, numero_operacion]
+        Devuelve [(número de fila en el Excel, [fecha, descripcion, moneda, monto, numero_operacion])]
+        a partir de la fila 2 (la 1 es la cabecera). Las celdas vacías y las de error de Excel
+        (#N/A, #VALOR!, ...) llegan como None.
         """
         fname = (filename or '').lower()
-
         if fname.endswith('.xlsx'):
             return self._read_xlsx_stdlib(file_data)
         elif fname.endswith('.csv'):
@@ -279,12 +275,20 @@ class CuotasMasivasWizard(models.TransientModel):
 
     # ── .xlsx con stdlib puro ──────────────────────────────────────────────────
 
+    @staticmethod
+    def _xlsx_hoja(zf):
+        """Ruta de la primera hoja: sheet1.xml si existe; si no, la de menor número."""
+        hojas = [n for n in zf.namelist() if re.match(r'^xl/worksheets/sheet\d+\.xml$', n)]
+        if not hojas:
+            return None
+        return sorted(hojas, key=lambda n: int(re.search(r'(\d+)\.xml$', n).group(1)))[0]
+
     def _read_xlsx_stdlib(self, file_data):
         """
         Parsea un .xlsx usando únicamente zipfile + xml.etree (Python stdlib).
         Un .xlsx es un ZIP que contiene:
           - xl/sharedStrings.xml  → tabla de strings compartidos
-          - xl/worksheets/sheet1.xml → celdas
+          - xl/worksheets/sheetN.xml → celdas
         """
         NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 
@@ -293,45 +297,55 @@ class CuotasMasivasWizard(models.TransientModel):
         except zipfile.BadZipFile:
             raise UserError(_('El archivo no es un .xlsx válido (no es un ZIP).'))
 
-        # 1) Shared strings
-        shared_strings = []
-        if 'xl/sharedStrings.xml' in zf.namelist():
-            ss_tree = ET.parse(zf.open('xl/sharedStrings.xml'))
-            for si in ss_tree.getroot().findall('.//{%s}si' % NS):
-                parts = si.findall('.//{%s}t' % NS)
-                shared_strings.append(''.join(p.text or '' for p in parts))
+        try:
+            shared_strings = []
+            if 'xl/sharedStrings.xml' in zf.namelist():
+                ss_tree = ET.parse(zf.open('xl/sharedStrings.xml'))
+                for si in ss_tree.getroot().findall('.//{%s}si' % NS):
+                    parts = si.findall('.//{%s}t' % NS)
+                    shared_strings.append(''.join(p.text or '' for p in parts))
 
-        # 2) Primera hoja
-        sheet_name = None
-        for name in zf.namelist():
-            if name.startswith('xl/worksheets/sheet') and name.endswith('.xml'):
-                sheet_name = name
-                break
-        if not sheet_name:
-            raise UserError(_('No se encontró ninguna hoja en el archivo .xlsx'))
+            sheet_name = self._xlsx_hoja(zf)
+            if not sheet_name:
+                raise UserError(_('No se encontró ninguna hoja en el archivo .xlsx'))
+            root = ET.parse(zf.open(sheet_name)).getroot()
+        except ET.ParseError as e:
+            raise UserError(_('El .xlsx está dañado: %s') % e)
+        finally:
+            zf.close()
 
-        sheet_tree = ET.parse(zf.open(sheet_name))
-        root = sheet_tree.getroot()
-
-        rows_raw = []
+        result = []
+        siguiente = 1
         for row_el in root.findall('.//{%s}row' % NS):
-            row_idx = int(row_el.attrib.get('r', 0))
+            try:
+                row_idx = int(row_el.attrib.get('r') or siguiente)
+            except ValueError:
+                row_idx = siguiente
+            siguiente = row_idx + 1
             if row_idx < 2:          # saltar encabezado
                 continue
 
             cells = {}
+            pos = 0
             for cell in row_el.findall('{%s}c' % NS):
-                col_ref = re.sub(r'\d', '', cell.attrib.get('r', ''))
-                col_num = self._col_letter_to_index(col_ref)
+                col_ref = re.sub(r'[^A-Za-z]', '', cell.attrib.get('r', ''))
+                col_num = self._col_letter_to_index(col_ref) if col_ref else pos
+                pos = col_num + 1
+                if col_num < 0 or col_num > 50:
+                    continue
                 t = cell.attrib.get('t', '')
                 v_el = cell.find('{%s}v' % NS)
                 raw_val = v_el.text if v_el is not None else None
 
-                if raw_val is None:
-                    cells[col_num] = None
+                if t == 'inlineStr':
+                    cells[col_num] = ''.join(x.text or '' for x in cell.findall('.//{%s}t' % NS)) or None
+                elif t == 'e' or raw_val is None:
+                    cells[col_num] = None                   # celda vacía o con error (#N/A, #VALOR!, ...)
                 elif t == 's':
-                    # shared string
-                    cells[col_num] = shared_strings[int(raw_val)]
+                    try:
+                        cells[col_num] = shared_strings[int(raw_val)]
+                    except (ValueError, IndexError):
+                        cells[col_num] = None
                 elif t == 'b':
                     cells[col_num] = raw_val == '1'
                 else:
@@ -340,19 +354,9 @@ class CuotasMasivasWizard(models.TransientModel):
 
             if not cells:
                 continue
-
-            max_col = max(cells.keys())
-            row = [cells.get(i) for i in range(max_col + 1)]
-            rows_raw.append(row)
-
-        zf.close()
-
-        # Convertir números de fecha Excel a objetos date en col 0
-        result = []
-        for row in rows_raw:
-            if row:
-                row[0] = self._maybe_excel_date(row[0])
-            result.append(row)
+            row = [cells.get(i) for i in range(max(cells.keys()) + 1)]
+            row[0] = self._maybe_excel_date(row[0])
+            result.append((row_idx, row))
         return result
 
     @staticmethod
@@ -377,7 +381,7 @@ class CuotasMasivasWizard(models.TransientModel):
             # Excel epoch: 1899-12-30
             if 1 < n < 100000:
                 return date(1899, 12, 30) + timedelta(days=int(n))
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             pass
         return value
 
@@ -390,34 +394,55 @@ class CuotasMasivasWizard(models.TransientModel):
             raise UserError(_(
                 'No se encontró xlrd. Exporta el archivo como .xlsx o .csv e inténtalo de nuevo.'
             ))
-        wb = xlrd.open_workbook(file_contents=file_data)
+        try:
+            wb = xlrd.open_workbook(file_contents=file_data)
+        except Exception as e:  # noqa: BLE001 — formato no reconocido
+            raise UserError(_('No se pudo abrir el .xls: %s') % e)
         ws = wb.sheet_by_index(0)
         rows = []
         for i in range(1, ws.nrows):
-            row = list(ws.row_values(i))
-            # xlrd devuelve fechas como float también; convertir col 0
-            if row:
+            row = []
+            for c in ws.row(i):
+                if c.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK, xlrd.XL_CELL_ERROR):
+                    row.append(None)                        # un #N/A no debe leerse como su código (42)
+                elif c.ctype == xlrd.XL_CELL_DATE:
+                    try:
+                        tup = xlrd.xldate_as_tuple(c.value, wb.datemode)
+                        row.append(date(tup[0], tup[1], tup[2]))
+                    except Exception:  # noqa: BLE001
+                        row.append(None)
+                else:
+                    row.append(c.value)
+            # Fecha guardada como número sin formato de fecha
+            if row and isinstance(row[0], float) and 1 < row[0] < 100000:
                 try:
-                    n = float(row[0])
-                    if 1 < n < 100000:
-                        tup = xlrd.xldate_as_tuple(n, wb.datemode)
-                        row[0] = date(tup[0], tup[1], tup[2])
-                except (ValueError, TypeError):
+                    tup = xlrd.xldate_as_tuple(row[0], wb.datemode)
+                    row[0] = date(tup[0], tup[1], tup[2])
+                except Exception:  # noqa: BLE001
                     pass
-            rows.append(row)
+            rows.append((i + 1, row))
         return rows
 
     # ── .csv stdlib ───────────────────────────────────────────────────────────
 
     def _read_csv(self, file_data):
         import csv
-        text = file_data.decode('utf-8-sig', errors='replace')
-        reader = csv.reader(io.StringIO(text))
+        try:
+            text = file_data.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            text = file_data.decode('cp1252', errors='replace')   # CSV guardado por Excel en Windows
+        # Excel en español guarda los CSV con «;»: se usa el separador que más aparezca en la cabecera.
+        primera = text.split('\n', 1)[0]
+        delimitador = ';' if primera.count(';') > primera.count(',') else ','
+        reader = csv.reader(io.StringIO(text), delimiter=delimitador)
         rows = []
-        for i, row in enumerate(reader):
-            if i == 0:
-                continue  # encabezado
-            rows.append(row)
+        try:
+            for i, row in enumerate(reader):
+                if i == 0:
+                    continue  # encabezado
+                rows.append((reader.line_num, row))
+        except csv.Error as e:
+            raise UserError(_('El CSV está mal formado cerca de la línea %s: %s') % (reader.line_num, e))
         return rows
 
     # ──────────────────────────────────────────────────────────────────────────
@@ -853,351 +878,180 @@ class CuotasMasivasWizard(models.TransientModel):
         return cuotas_pagadas, excedente
 
     # ──────────────────────────────────────────────────────────────────────────
-    # Acción principal
+    # Reparto de un depósito (carga masiva): cuotas vencidas → moras → futuras
     # ──────────────────────────────────────────────────────────────────────────
 
-    def action_importar(self):
-        """
-        Procesa el Excel bancario con formato:
-          Fecha | Descripcion | Moneda | Monto | Numero de Operacion
+    @staticmethod
+    def _cuota_vence(cuota, fecha):
+        """La cuota está vencida a `fecha`. Una subcuota vence cuando venció su cuota padre."""
+        base = cuota.parent_id or cuota
+        return bool(base.fecha_cronograma) and base.fecha_cronograma <= fecha
 
-        Modos de pago:
-          - 'exactas': solo registra si monto_excel == saldo_cuota exactamente.
-            Las cuotas con montos distintos se recopilan y se reportan via Excel
-            enviado al canal "general".
-          - 'exceden': registra cuotas donde monto_excel >= saldo_cuota
-            (comportamiento original, con división de cuotas).
-        """
-        self.ensure_one()
-        _logger.info('╔════════════════════════════════════════════════════════════')
-        _logger.info('║ [CuotasMasivas] INICIANDO IMPORTACIÓN DE PAGOS MASIVOS')
-        _logger.info('╚════════════════════════════════════════════════════════════')
-        _logger.info('[CuotasMasivas] Archivo: %s | Modo: %s', self.nombre_archivo, self.modo_pago or 'exceden')
+    def _cuotas_con_saldo(self, cuenta):
+        cuotas = self.env['adt.comercial.cuotas'].search([
+            ('cuenta_id', '=', cuenta.id), ('state', '!=', 'anulada'),
+        ], order='parent_sort_id asc, id asc')
+        return cuotas.filtered(lambda q: round(q.saldo or 0.0, 2) > 0)
 
-        if not self.archivo_excel:
-            raise UserError(_('Por favor, seleccione un archivo Excel antes de importar.'))
-
-        file_data = base64.b64decode(self.archivo_excel)
-        filename = (self.nombre_archivo or '').lower()
-
-        try:
-            rows = self._read_rows(file_data, filename)
-        except Exception as e:
-            _logger.exception('[CuotasMasivas] Error al leer archivo')
-            self.write({
-                'state': 'error',
-                'result_message': _('Error al leer el archivo: %s') % str(e),
-                'result_html': '<div class="alert alert-danger"><i class="fa fa-times-circle"/> %s</div>' % str(e),
-            })
-            return self._reopen()
-
-        # ── Estructuras de resultado ──
-        filas_exitosas    = []  # {'fila': N, 'doc': '...', 'cuotas': '...', 'monto': X, 'op': '...'}
-        filas_error       = []  # {'fila': N, 'doc': '...', 'msg': '...'}
-        filas_no_reg      = []  # {'fila': N, 'cuota': '...', 'monto_sistema': X, 'monto_excel': Y, 'razon': '...'}
-        omitidas = 0
-        total_filas = len([r for r in rows if r and any(r)])
-
-        _logger.info('[CuotasMasivas] Total filas a procesar: %d', total_filas)
-
-        modo = self.modo_pago or 'exceden'
-
-        for idx, row in enumerate(rows, start=2):
-            try:
-                if not row or not any(row):
-                    continue
-
-                # ── Columnas: Fecha | Descripcion | Moneda | Monto | Numero Op ──
-                fecha_raw   = row[0] if len(row) > 0 else None
-                descripcion = str(row[1]).strip() if len(row) > 1 and row[1] else ''
-                monto_raw   = row[3] if len(row) > 3 else None
-                num_op      = str(row[4]).strip() if len(row) > 4 and row[4] else ''
-
-                # Parsear fecha y monto
-                fecha_pago = parse_fecha(fecha_raw)
-                try:
-                    monto = float(str(monto_raw).replace(',', '.')) if monto_raw else 0.0
-                except (ValueError, TypeError):
-                    monto = 0.0
-
-                if not descripcion:
-                    omitidas += 1
-                    continue
-
-                if monto < 0:
-                    # ── Monto negativo → registrar en Egresos de Caja (negativo) ──
-                    try:
-                        op_key = num_op or ('IMPORT-%d' % idx)
-                        existing_egreso = self.env['adt.comercial.egreso.caja'].search(
-                            [('numero_operacion', '=', op_key)], limit=1
-                        )
-                        if existing_egreso:
-                            filas_error.append({
-                                'fila': idx,
-                                'doc': '— (Egreso)',
-                                'msg': 'Número de operación "%s" ya registrado en Egresos de Caja '
-                                       '(ref: %s)' % (op_key, existing_egreso.name or existing_egreso.id),
-                            })
-                            continue
-                        self.env['adt.comercial.egreso.caja'].create({
-                            'fecha': fecha_pago or date.today(),
-                            'descripcion': descripcion or ('Fila %d' % idx),
-                            'monto': monto,  # negativo tal cual
-                            'numero_operacion': op_key,
-                        })
-                        filas_exitosas.append({
-                            'fila': idx,
-                            'doc': '— (Egreso)',
-                            'cuotas': 'Registrado en Egresos de Caja',
-                            'monto': monto,
-                            'op': op_key,
-                        })
-                    except Exception as e_egreso:
-                        filas_error.append({
-                            'fila': idx,
-                            'doc': '—',
-                            'msg': 'Error al registrar egreso: %s' % str(e_egreso),
-                        })
-                        _logger.exception('CuotasMasivas: error creando egreso en fila %d', idx)
-                    continue
-
-                if monto == 0:
-                    filas_error.append({
-                        'fila': idx,
-                        'doc': '—',
-                        'msg': 'Monto inválido (%s)' % monto_raw,
-                    })
-                    continue
-
-                # ── Monto positivo → registrar en Egresos de Caja (positivo = ingreso) ──
-                # Se registra SIEMPRE, independientemente de si hay cuota asociada o no.
-                try:
-                    op_key_caja = num_op or ('IMPORT-%d' % idx)
-                    existing_egreso_pos = self.env['adt.comercial.egreso.caja'].search(
-                        [('numero_operacion', '=', op_key_caja)], limit=1
-                    )
-                    if existing_egreso_pos:
-                        filas_error.append({
-                            'fila': idx,
-                            'doc': '— (Ingreso)',
-                            'msg': 'Número de operación "%s" ya registrado en Egresos de Caja '
-                                   '(ref: %s)' % (op_key_caja, existing_egreso_pos.name or existing_egreso_pos.id),
-                        })
-                        continue
-                    self.env['adt.comercial.egreso.caja'].create({
-                        'fecha': fecha_pago or date.today(),
-                        'descripcion': descripcion or ('Fila %d' % idx),
-                        'monto': monto,  # positivo tal cual
-                        'numero_operacion': op_key_caja,
-                    })
-                except Exception as e_caja_pos:
-                    _logger.warning(
-                        'CuotasMasivas: no se pudo registrar ingreso en egreso.caja fila %d: %s',
-                        idx, e_caja_pos,
-                    )
-
-                # ── Extracción de DNI/placa para pago de cuotas ──
-                _logger.info('[CuotasMasivas] ─────────────────────────────────────')
-                _logger.info('[CuotasMasivas] Procesando fila %d | Descripción: "%s" | Monto: %.2f',
-                            idx, descripcion, monto)
-                tipo_doc, numero_doc = extract_info(descripcion)
-
-                if tipo_doc == 'placa':
-                    _logger.info('[CuotasMasivas] Placa detectada, intentando resolver a DNI...')
-                    tipo_doc, numero_doc = resolve_placa_to_dni(self.env, numero_doc)
-
-                if tipo_doc == 'unknown' or not numero_doc:
-                    _logger.warning('[CuotasMasivas] ⚠️ OMITIDA: No se pudo extraer DNI (tipo=%s, numero=%s)',
-                                   tipo_doc, numero_doc)
-                    omitidas += 1
-                    continue
-
-                if tipo_doc == 'placa':
-                    _logger.warning('[CuotasMasivas] ⚠️ OMITIDA: Placa no se pudo resolver a DNI')
-                    omitidas += 1
-                    continue
-
-                _logger.info('[CuotasMasivas] ✓ Documento extraído: tipo=%s, valor=%s', tipo_doc, numero_doc)
-
-                # ── Buscar cuota ──
-                _logger.info('[CuotasMasivas] Buscando cuota para DNI: %s', numero_doc)
-                cuota, err_msg = self._find_cuota(numero_doc, fecha_pago)
-                if err_msg:
-                    _logger.warning('[CuotasMasivas] ❌ ERROR al buscar cuota: %s', err_msg)
-                    filas_error.append({
-                        'fila': idx,
-                        'doc': 'DNI %s' % numero_doc,
-                        'msg': err_msg,
-                    })
-                    continue
-
-                _logger.info('[CuotasMasivas] ✓ Cuota encontrada: %s (Saldo: S/ %.2f)',
-                            cuota.name, cuota.saldo or 0.0)
-
-                saldo_cuota = cuota.saldo or 0.0
-                mora_pendiente_cuota = self._get_mora_pendiente_amount(cuota)
-
-                # ══════════════════════════════════════════════════════════
-                # MODO EXACTAS: solo registrar si monto coincide exactamente
-                # ══════════════════════════════════════════════════════════
-                if modo == 'exactas':
-                    monto_objetivo = saldo_cuota if round(saldo_cuota, 2) > 0 else mora_pendiente_cuota
-                    if round(monto, 2) != round(monto_objetivo, 2):
-                        filas_no_reg.append({
-                            'fila': idx,
-                            'cuota': cuota.name or '—',
-                            'doc': 'DNI %s' % numero_doc,
-                            'monto_sistema': monto_objetivo,
-                            'monto_excel': monto,
-                            'razon': 'Monto no coincide: esperado S/%.2f, recibido S/%.2f' % (monto_objetivo, monto),
-                        })
-                        continue
-                    # monto coincide → registrar una sola cuota (sin cascada)
-                    cuotas_pagadas, excedente = self._registrar_pago_exacto(
-                        cuota, monto, fecha_pago, num_op
-                    )
-                else:
-                    # ══════════════════════════════════════════════════════
-                    # MODO EXCEDEN: comportamiento original con cascada/división
-                    # ══════════════════════════════════════════════════════
-                    cuotas_pagadas, excedente = self._registrar_pago(
-                        cuota, monto, fecha_pago, num_op
-                    )
-
-                detalle_cuotas = ', '.join(cuotas_pagadas) if cuotas_pagadas else '—'
-                excedente_txt = ' | Excedente: S/ %.2f' % excedente if excedente > 0 else ''
-                _logger.info('[CuotasMasivas] ✅ ÉXITO fila %d: %s | Detalle: %s%s',
-                            idx, numero_doc, detalle_cuotas, excedente_txt)
-                filas_exitosas.append({
-                    'fila': idx,
-                    'doc': 'DNI %s' % numero_doc,
-                    'cuotas': detalle_cuotas + excedente_txt,
-                    'monto': monto,
-                    'op': num_op,
-                })
-
-            except Exception as e:
-                filas_error.append({
-                    'fila': idx,
-                    'doc': '—',
-                    'msg': str(e),
-                })
-                _logger.exception('CuotasMasivas: error en fila %d', idx)
-
-        _logger.warning(modo == 'exactas' and 'CuotasMasivas: %d filas no registradas por monto diferente' % len(filas_no_reg) or '')
-        # ── Enviar reporte de no-registradas al canal "general" (solo modo exactas) ──
-        if modo == 'exactas' and filas_no_reg:
-            try:
-                self._enviar_reporte_no_registradas(filas_no_reg, filas_exitosas)
-            except Exception as e:
-                _logger.exception('CuotasMasivas: error enviando reporte al canal general: %s', e)
-
-        # ── Construir HTML ──
-        html = self._build_result_html(
-            total_filas, filas_exitosas, filas_error, omitidas, filas_no_reg
-        )
-
-        # Texto plano para result_message (compatibilidad)
-        lines = ['Pagos registrados: %d | Errores: %d | Omitidos: %d | No registradas: %d' % (
-            len(filas_exitosas), len(filas_error), omitidas, len(filas_no_reg)
-        )]
-
-        _logger.info('╔════════════════════════════════════════════════════════════')
-        _logger.info('║ [CuotasMasivas] IMPORTACIÓN COMPLETADA')
-        _logger.info('╠════════════════════════════════════════════════════════════')
-        _logger.info('║ ✅ Exitosos:        %d', len(filas_exitosas))
-        _logger.info('║ ❌ Errores:         %d', len(filas_error))
-        _logger.info('║ ⚠️  Omitidos:        %d', omitidas)
-        if modo == 'exactas' and filas_no_reg:
-            _logger.info('║ ⚠️  No registradas:  %d (monto diferente)', len(filas_no_reg))
-        _logger.info('║ 📊 Total filas:     %d', total_filas)
-        _logger.info('╚════════════════════════════════════════════════════════════')
-
-        self.write({
-            'total_filas':          total_filas,
-            'total_exitosos':       len(filas_exitosas),
-            'total_errores':        len(filas_error),
-            'total_omitidos':       omitidas,
-            'total_no_registradas': len(filas_no_reg),
-            'result_message':       '\n'.join(lines),
-            'result_html':          html,
-            'state': 'done' if not filas_error else 'error',
-        })
-        return self._reopen()
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Registrar pago exacto (modo exactas — sin cascada ni división)
-    # ──────────────────────────────────────────────────────────────────────────
-
-    def _registrar_pago_exacto(self, cuota, monto, fecha_pago, numero_operacion):
-        """
-        Registra el pago de UNA SOLA cuota cuando el monto coincide exactamente.
-        No hay cascada ni división de cuotas.
-        """
-        _logger.info('[_registrar_pago_exacto] ═══ PAGO EXACTO ═══')
-        _logger.info('[_registrar_pago_exacto] Cuota: %s | Monto: S/ %.2f | Ref: %s',
-                    cuota.name, monto, numero_operacion)
-
-        saldo_cuota = round(cuota.saldo or 0.0, 2)
-        mora_pendiente = self._get_mora_pendiente_amount(cuota)
-
-        if saldo_cuota <= 0 and mora_pendiente > 0:
-            _logger.info(
-                '[_registrar_pago_exacto] Detectado pago exacto solo de mora para cuota %s | Mora pendiente: S/ %.2f',
-                cuota.name, mora_pendiente,
-            )
-            mora_pagada, excedente, mora_restante = self._pagar_mora_pendiente(
-                cuota, monto, fecha_pago, numero_operacion
-            )
-            if mora_restante > 0 or round(excedente, 2) != 0.0:
-                raise UserError(_('El monto debe coincidir exactamente con la mora pendiente de la cuota.'))
-            return ['%s [solo mora pagada: %.2f]' % (cuota.name, mora_pagada)], 0.0
-
-        # Verificar duplicado de número de operación
-        existing = self.env['account.payment'].search(
-            [('ref', '=', numero_operacion)], limit=1
-        )
-        if existing:
-            _logger.error('[_registrar_pago_exacto] ✗ Ref duplicada: "%s" ya en payment ID=%s',
-                         numero_operacion, existing.id)
-            raise UserError(
-                _('Número de operación "%s" ya registrado en la cuenta "%s"') % (
-                    numero_operacion,
-                    existing.cuota_id.cuenta_id.display_name if existing.cuota_id else '?',
-                )
-            )
-
-        journal = self.env['account.journal'].search([
-            ('type', 'in', ('bank', 'cash')),
-            ('company_id', '=', cuota.company_id.id),
-        ], limit=1)
-        if not journal:
-            _logger.error('[_registrar_pago_exacto] ✗ NO hay journal tipo bank/cash')
-            raise UserError(_('No se encontró un diario de banco/caja para registrar el pago.'))
-
-        mora, mora_dias = self._get_mora_para_nuevo_pago(cuota, fecha_pago, cuota.company_id.id)
-        _logger.info('[_registrar_pago_exacto] Mora calculada: S/ %.2f (%d días)', mora, mora_dias)
-
+    def _pagar_capital(self, cuota, disponible, fecha, numero_operacion, journal):
+        """Paga el capital de una cuota con lo disponible. Si no alcanza, abona lo que hay y
+        el resto pasa a una subcuota. Devuelve (monto pagado, mora generada, subcuota)."""
+        cuenta = cuota.cuenta_id
+        saldo = round(cuota.saldo or 0.0, 2)
+        pago = round(min(disponible, saldo), 2)
+        mora, mora_dias = self._get_mora_para_nuevo_pago(cuota, fecha, cuota.company_id.id)
         payment = self.env['account.payment'].create({
             'payment_type': 'inbound',
             'journal_id': journal.id,
             'cuota_id': cuota.id,
             'ref': numero_operacion,
-            'amount': monto,
-            'date': fecha_pago or date.today(),
-            'partner_id': cuota.cuenta_id.partner_id.id,
+            'amount': pago,
+            'date': fecha,
+            'partner_id': cuenta.partner_id.id,
             'mora': mora,
             'mora_dias': mora_dias,
             'mora_state': 'pending',
         })
         payment.action_post()
-        _logger.info('[_registrar_pago_exacto] ✓ Payment creado: ID=%s', payment.id)
+        if pago >= saldo:
+            cuota.write({'state': 'pagado'})
+            return pago, mora, False
+        # Pago parcial: la cuota queda por lo pagado y el resto pasa a una subcuota.
+        restante = round(saldo - pago, 2)
+        cuota.write({'monto': round((cuota.monto or 0.0) - restante, 2)})
+        parent = cuota.parent_id or cuota
+        subcuota = self.env['adt.comercial.cuotas'].create({
+            'name': '%s-%d' % (parent.name, len(parent.child_ids) + 1),
+            'cuenta_id': cuenta.id,
+            'monto': restante,
+            'fecha_cronograma': fecha,
+            'periodicidad': cuota.periodicidad,
+            'parent_id': parent.id,
+            'type': 'cuota',
+        })
+        return pago, mora, subcuota
 
-        cuota.write({'state': 'pagado'})
-        _logger.info('[_registrar_pago_exacto] ✓ Cuota marcada como pagado')
+    def _aplicar_deposito(self, cuenta, monto, fecha_pago, numero_operacion):
+        """Reparte un depósito en una cuenta, en este orden:
 
-        label = '%s%s' % (cuota.name, ' [mora: %.2f]' % mora if mora > 0 else '')
-        return [label], 0.0
+          1. Capital de las cuotas VENCIDAS a la fecha del pago, la más antigua primero.
+             Al pagar el capital de una cuota atrasada se registra su mora (queda pendiente).
+          2. MORAS pendientes de la cuenta (las recién generadas y las anteriores), la más
+             antigua primero; si no alcanza, se abona parcialmente.
+          3. Capital de las cuotas FUTURAS (adelanto).
+          Si en cualquier paso el dinero no alcanza para el capital de una cuota, se abona lo
+          que hay y el resto queda en una subcuota. Lo que sobra al final es excedente.
+
+        Un único número de operación cubre todos los pagos. Devuelve un dict con el detalle.
+        """
+        fecha = fecha_pago or date.today()
+        if self.env['account.payment'].search_count([('ref', '=', numero_operacion)]):
+            raise UserError(_('Número de operación "%s" ya registrado en un pago.') % numero_operacion)
+        journal = self.env['account.journal'].search([
+            ('type', 'in', ('bank', 'cash')), ('company_id', '=', cuenta.company_id.id),
+        ], limit=1)
+        if not journal:
+            raise UserError(_('No se encontró un diario de banco/caja para registrar el pago.'))
+
+        res = {'capital': 0.0, 'mora': 0.0, 'mora_generada': 0.0, 'adelanto': 0.0,
+               'excedente': 0.0, 'detalle': [], 'subcuota': ''}
+        disponible = round(monto, 2)
+        con_saldo = self._cuotas_con_saldo(cuenta)
+        vencidas = con_saldo.filtered(lambda q: self._cuota_vence(q, fecha))
+        futuras = con_saldo - vencidas
+
+        def capital(cuotas, concepto):
+            nonlocal disponible
+            for cuota in cuotas:
+                if disponible <= 0:
+                    return
+                pago, mora, sub = self._pagar_capital(cuota, disponible, fecha, numero_operacion, journal)
+                disponible = round(disponible - pago, 2)
+                res['capital' if concepto == 'capital' else 'adelanto'] += pago
+                res['mora_generada'] += mora
+                res['detalle'].append({'cuota': cuota.name or '', 'concepto': concepto, 'monto': pago,
+                                       'parcial': bool(sub), 'mora_generada': mora})
+                if sub:
+                    res['subcuota'] = sub.name
+
+        # 1. Cuotas vencidas
+        capital(vencidas, 'capital')
+
+        # 2. Moras pendientes (incluye las generadas en el paso 1)
+        if disponible > 0:
+            cuotas = self.env['adt.comercial.cuotas'].search(
+                [('cuenta_id', '=', cuenta.id)], order='parent_sort_id asc, id asc')
+            for cuota in cuotas:
+                if disponible <= 0:
+                    break
+                if self._get_mora_pendiente_amount(cuota) <= 0:
+                    continue
+                pagada, disponible, pendiente = self._pagar_mora_pendiente(
+                    cuota, disponible, fecha, numero_operacion)
+                disponible = round(disponible, 2)
+                if pagada > 0:
+                    res['mora'] += pagada
+                    res['detalle'].append({'cuota': cuota.name or '', 'concepto': 'mora', 'monto': pagada,
+                                           'parcial': pendiente > 0, 'mora_generada': 0.0})
+
+        # 3. Cuotas futuras (adelanto)
+        capital(futuras, 'adelanto')
+
+        res['excedente'] = max(disponible, 0.0)
+        for k in ('capital', 'mora', 'mora_generada', 'adelanto', 'excedente'):
+            res[k] = round(res[k], 2)
+        return res
+
+    # ──────────────────────────────────────────────────────────────────────────
+    # Acción principal
+    # ──────────────────────────────────────────────────────────────────────────
+
+    def action_importar(self):
+        """Importa el Excel como una carga del historial (adt.comercial.carga.cuotas) y muestra
+        el resultado. El reparto de cada depósito: cuotas vencidas → moras → cuotas futuras."""
+        self.ensure_one()
+        try:
+            carga = self.env['adt.comercial.carga.cuotas'].importar(
+                self.archivo_excel, self.nombre_archivo)
+            carga.procesar_todo()
+        except UserError as e:
+            msg = e.args[0] if e.args else str(e)
+            self.write({
+                'state': 'error',
+                'result_message': msg,
+                'result_html': '<div class="alert alert-danger"><i class="fa fa-times-circle"/> %s</div>' % msg,
+            })
+            return self._reopen()
+
+        filas_exitosas, filas_error, filas_no_reg = [], [], []
+        for l in carga.linea_ids:
+            doc = 'DNI %s' % l.documento if l.documento else (l.placa and 'Placa %s' % l.placa) or '—'
+            if l.estado in ('pagado', 'debe', 'egreso'):
+                detalle = ', '.join('%s %s S/ %.2f' % (d['cuota'], d['concepto'], d['monto'])
+                                    for d in json.loads(l.detalle or '[]')) or (l.mensaje or '—')
+                if l.excedente > 0:
+                    detalle += ' | Excedente: S/ %.2f' % l.excedente
+                filas_exitosas.append({'fila': l.fila, 'doc': doc, 'cuotas': detalle,
+                                       'monto': l.monto, 'op': l.numero_operacion or ''})
+            elif l.estado == 'problema':
+                filas_error.append({'fila': l.fila, 'doc': doc, 'msg': l.mensaje or ''})
+        omitidas = carga.total_omitido
+
+        html = self._build_result_html(carga.total_filas, filas_exitosas, filas_error, omitidas, filas_no_reg)
+        html = ('<div class="alert alert-info">Historial: <b>%s</b>. El informe completo está en '
+                'Flota 360 &gt; Carga masiva de cuotas.</div>' % carga.name) + html
+        self.write({
+            'total_filas': carga.total_filas,
+            'total_exitosos': len(filas_exitosas),
+            'total_errores': len(filas_error),
+            'total_omitidos': omitidas,
+            'total_no_registradas': len(filas_no_reg),
+            'result_message': 'Carga %s | Pagos registrados: %d | Errores: %d | Omitidos: %d | No registradas: %d' % (
+                carga.name, len(filas_exitosas), len(filas_error), omitidas, len(filas_no_reg)),
+            'result_html': html,
+            'state': 'done' if not filas_error else 'error',
+        })
+        return self._reopen()
 
     # ──────────────────────────────────────────────────────────────────────────
     # Enviar reporte de cuotas no registradas al canal "general"

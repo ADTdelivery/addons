@@ -14,3 +14,13 @@ gps_evento_user,gps.evento.user,model_adt_flota360_gps_evento,fleet.fleet_group_
 gps_evento_manager,gps.evento.manager,model_adt_flota360_gps_evento,fleet.fleet_group_manager,1,1,1,1
 gps_geocerca_user,gps.geocerca.user,model_adt_flota360_gps_geocerca,fleet.fleet_group_user,1,0,0,0
 gps_geocerca_manager,gps.geocerca.manager,model_adt_flota360_gps_geocerca,fleet.fleet_group_manager,1,1,1,1
+planilla_user,planilla.user,model_adt_planilla,adt_flota_360.group_planilla,1,1,1,1
+planilla_manager,planilla.manager,model_adt_planilla,adt_comercial.group_access_adt_comercial_gerencia,1,1,1,1
+planilla_linea_user,planilla_linea.user,model_adt_planilla_linea,adt_flota_360.group_planilla,1,1,1,1
+planilla_linea_manager,planilla_linea.manager,model_adt_planilla_linea,adt_comercial.group_access_adt_comercial_gerencia,1,1,1,1
+planilla_descuento_user,planilla_descuento.user,model_adt_planilla_descuento,adt_flota_360.group_planilla,1,1,1,1
+planilla_descuento_manager,planilla_descuento.manager,model_adt_planilla_descuento,adt_comercial.group_access_adt_comercial_gerencia,1,1,1,1
+planilla_trabajador_user,planilla_trabajador.user,model_adt_planilla_trabajador,adt_flota_360.group_planilla,1,1,1,1
+planilla_trabajador_manager,planilla_trabajador.manager,model_adt_planilla_trabajador,adt_comercial.group_access_adt_comercial_gerencia,1,1,1,1
+planilla_prestamo_user,planilla_prestamo.user,model_adt_planilla_prestamo,adt_flota_360.group_planilla,1,1,1,1
+planilla_prestamo_manager,planilla_prestamo.manager,model_adt_planilla_prestamo,adt_comercial.group_access_adt_comercial_gerencia,1,1,1,1

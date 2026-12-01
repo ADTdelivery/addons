@@ -40,19 +40,12 @@
 
                         <hr style="border-color:#dee2e6; margin-bottom:20px;"/>
 
-                        <!-- ── Selector de modo de pago ── -->
+                        <!-- ── Regla de reparto (única) ── -->
                         <div style="background:#f0f4ff; border:1px solid #c5ceff; border-radius:10px;
-                                    padding:16px 20px; margin-bottom:20px;">
-                            <div style="font-weight:600; color:#2c3e50; margin-bottom:10px;">
-                                <i class="fa fa-sliders"/> Modo de procesamiento
-                            </div>
-                            <field name="modo_pago" widget="radio" nolabel="1"/>
-                            <div style="margin-top:8px; font-size:12px; color:#6c757d;">
-                                <i class="fa fa-info-circle"/>
-                                <b>Cuotas exactas:</b> Solo registra si el monto del Excel coincide exactamente con la cuota.
-                                Las diferencias se reportan al canal "general". &#160;|&#160;
-                                <b>Exceden el valor:</b> Registra y divide cuotas cuando el Excel paga más de la cuota (comportamiento original).
-                            </div>
+                                    padding:16px 20px; margin-bottom:20px; font-size:12px; color:#2c3e50;">
+                            <i class="fa fa-info-circle"/>
+                            Cada depósito se reparte así: <b>1)</b> cuotas vencidas (la más antigua primero),
+                            <b>2)</b> moras pendientes, <b>3)</b> cuotas por vencer; lo que sobra queda como excedente.
                         </div>
 
                         <!-- Zona de carga drag &amp; drop -->

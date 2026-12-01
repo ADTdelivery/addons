@@ -1,6 +1,6 @@
 {
     'name': 'ADT Comercial',
-    'version': '15.0.1.4.0',
+    'version': '15.0.1.5.0',
     'author': 'Bigodoo',
     'maintainer': 'Bigodoo',
     'depends': [

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'ADT Flota 360',
-    'version': '15.0.1.10.0',
+    'version': '15.0.1.13.0',
     'category': 'Human Resources/Fleet',
     'summary': 'Vista unificada del vehículo: buscador por placa, cliente o documento y estado de todos los módulos',
     'description': """
@@ -28,7 +28,14 @@ DNI/RUC o teléfono del cliente) y ver de un vistazo su estado en cada módulo:
   Odoo) cuando un vehículo deja de reportar, se desconecta, lanza una alarma o
   entra/sale de una geocerca; ubicación en vivo, recorrido por fechas y geocercas
   programables publicadas en Traccar
+* Carga masiva de cuotas desde el extracto bancario (Excel): reparte cada depósito
+  (cuotas vencidas → moras → cuotas futuras) y deja un informe por carga para cobranzas
+  (qué se cobró en cuotas y mora, quién aún debe, problemas, notas y reintentos)
 * Expediente del cliente y sus documentos (adt_expedientes)
+* Planilla de pagos semanal, quincenal o mensual en dos bloques (sueldo fijo; básico y
+  comisiones): el periodo se crea solo, se ajustan días, comisiones y descuentos y se paga a
+  todos o uno por uno; adelantos y préstamos programados (en qué periodo y en cuántas
+  partes), faltas, PDF del periodo y reportes por periodo, trabajador y concepto
 
 Cada módulo es opcional: si no está instalado, su sección no se muestra.
 La ficha del vehículo se abre a pantalla completa con un menú por áreas
@@ -43,10 +50,13 @@ con las validaciones y el registro contable de ADT Comercial.
     'depends': ['base', 'web', 'bus', 'fleet', 'adt_comercial'],
     'data': [
         'security/cartera_security.xml',
+        'security/planilla_security.xml',
         'security/ir.model.access.csv',
         'views/flota_360_views.xml',
         'views/flota_360_gps_views.xml',
         'data/flota_360_gps_cron.xml',
+        'views/flota_360_planilla_views.xml',
+        'report/planilla_report.xml',
     ],
     'assets': {
         'web.assets_backend': [
@@ -66,10 +76,14 @@ con las validaciones y el registro contable de ADT Comercial.
             'adt_flota_360/static/src/scss/flota_360_tracking.scss',
             'adt_flota_360/static/src/js/flota_360_carga_pdf.js',
             'adt_flota_360/static/src/scss/flota_360_carga_pdf.scss',
+            'adt_flota_360/static/src/js/flota_360_carga_cuotas.js',
+            'adt_flota_360/static/src/scss/flota_360_carga_cuotas.scss',
             'adt_flota_360/static/src/js/flota_360_gps_mapa.js',
             'adt_flota_360/static/src/js/flota_360_gps.js',
             'adt_flota_360/static/src/js/flota_360_gps_alertas.js',
             'adt_flota_360/static/src/scss/flota_360_gps.scss',
+            'adt_flota_360/static/src/js/flota_360_planilla.js',
+            'adt_flota_360/static/src/scss/flota_360_planilla.scss',
         ],
         'web.assets_qweb': [
             'adt_flota_360/static/src/xml/flota_360.xml',
@@ -77,7 +91,9 @@ con las validaciones y el registro contable de ADT Comercial.
             'adt_flota_360/static/src/xml/flota_360_indicadores.xml',
             'adt_flota_360/static/src/xml/flota_360_capturas.xml',
             'adt_flota_360/static/src/xml/flota_360_carga_pdf.xml',
+            'adt_flota_360/static/src/xml/flota_360_carga_cuotas.xml',
             'adt_flota_360/static/src/xml/flota_360_gps.xml',
+            'adt_flota_360/static/src/xml/flota_360_planilla.xml',
         ],
     },
     'installable': True,

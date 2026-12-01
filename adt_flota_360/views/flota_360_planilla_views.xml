@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Planilla de pagos: periodo (dos bloques, descuentos, cierre y pago), trabajadores,
+         préstamos en cuotas y reportes. Todo en la acción JS adt_flota_360_planilla. -->
+    <record id="action_flota_360_planilla" model="ir.actions.client">
+        <field name="name">Planilla</field>
+        <field name="tag">adt_flota_360_planilla</field>
+    </record>
+    <menuitem id="menu_adt_flota_360_planilla"
+              name="8. Planilla"
+              parent="menu_adt_flota_360_root"
+              action="action_flota_360_planilla"
+              sequence="8"
+              groups="adt_flota_360.group_planilla,adt_comercial.group_access_adt_comercial_gerencia"/>
+</odoo>

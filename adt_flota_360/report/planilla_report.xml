@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_planilla" model="ir.actions.report">
+        <field name="name">Planilla de pagos</field>
+        <field name="model">adt.planilla</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">adt_flota_360.report_planilla</field>
+        <field name="report_file">adt_flota_360.report_planilla</field>
+        <field name="print_report_name">'Planilla - %s' % object.name</field>
+        <field name="binding_model_id" ref="model_adt_planilla"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <!-- Mismo formato que la planilla de referencia: los dos bloques, resumen, distribución,
+         indicadores y observaciones. -->
+    <template id="report_planilla">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="fmt" t-value="lambda v: '{:,.2f}'.format(v or 0.0)"/>
+                    <t t-set="fijos" t-value="o.linea_ids.filtered(lambda l: l.bloque == 'fijo')"/>
+                    <t t-set="comis" t-value="o.linea_ids - fijos"/>
+                    <t t-set="neto_fijo" t-value="sum(fijos.mapped('total'))"/>
+                    <t t-set="neto_com" t-value="sum(comis.mapped('total'))"/>
+                    <div class="page" style="font-size: 12px;">
+                        <h3 style="margin-bottom: 2px;">Planilla de pagos <t t-esc="dict(o._fields['frecuencia'].selection)[o.frecuencia].lower()"/></h3>
+                        <div>Periodo: <t t-esc="o.fecha_inicio.strftime('%d/%m/%Y')"/> al <t t-esc="o.fecha_fin.strftime('%d/%m/%Y')"/>
+                            · Moneda: Soles (PEN) · Estado: <t t-esc="dict(o._fields['estado'].selection)[o.estado]"/></div>
+
+                        <h5 style="margin-top: 16px;">1. Personal con sueldo fijo</h5>
+                        <table class="table table-sm">
+                            <thead><tr><th>N.º</th><th>Nombre</th><th class="text-right">Días</th><th class="text-right">Sueldo</th>
+                                <th class="text-right">Descuento</th><th class="text-right">Total a pagar</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="fijos" t-as="l">
+                                    <td><t t-esc="l_index + 1"/></td>
+                                    <td><t t-esc="l.name"/></td>
+                                    <td class="text-right"><t t-esc="l.dias_trabajados"/>/<t t-esc="o.dias_periodo"/></td>
+                                    <td class="text-right"><t t-esc="fmt(l.monto_base) if l.monto_base else '—'"/></td>
+                                    <td class="text-right"><t t-esc="fmt(l.descuento_total) if l.descuento_total else '—'"/></td>
+                                    <td class="text-right"><t t-esc="fmt(l.total)"/></td>
+                                </tr>
+                                <tr style="font-weight: bold;">
+                                    <td/><td colspan="2">TOTAL</td>
+                                    <td class="text-right"><t t-esc="fmt(o.total_fijo)"/></td>
+                                    <td class="text-right"><t t-esc="fmt(sum(fijos.mapped('descuento_total')))"/></td>
+                                    <td class="text-right"><t t-esc="fmt(neto_fijo)"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h5>2. Personal con sueldo básico y comisiones</h5>
+                        <table class="table table-sm">
+                            <thead><tr><th>N.º</th><th>Nombre</th><th class="text-right">Días</th><th class="text-right">Comisión</th>
+                                <th class="text-right">Básico</th><th class="text-right">Descuento</th><th class="text-right">Total a pagar</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="comis" t-as="l">
+                                    <td><t t-esc="l_index + 1"/></td>
+                                    <td><t t-esc="l.name"/></td>
+                                    <td class="text-right"><t t-esc="l.dias_trabajados"/>/<t t-esc="o.dias_periodo"/></td>
+                                    <td class="text-right"><t t-esc="fmt(l.comision) if l.comision else '—'"/></td>
+                                    <td class="text-right"><t t-esc="fmt(l.monto_base) if l.monto_base else '—'"/></td>
+                                    <td class="text-right"><t t-esc="fmt(l.descuento_total) if l.descuento_total else '—'"/></td>
+                                    <td class="text-right"><t t-esc="fmt(l.total)"/></td>
+                                </tr>
+                                <tr style="font-weight: bold;">
+                                    <td/><td colspan="2">TOTAL</td>
+                                    <td class="text-right"><t t-esc="fmt(o.total_comision)"/></td>
+                                    <td class="text-right"><t t-esc="fmt(o.total_basico)"/></td>
+                                    <td class="text-right"><t t-esc="fmt(sum(comis.mapped('descuento_total')))"/></td>
+                                    <td class="text-right"><t t-esc="fmt(neto_com)"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <div class="row">
+                            <div class="col-6">
+                                <h5>3. Resumen general</h5>
+                                <table class="table table-sm">
+                                    <tr><td>Sueldos fijos</td><td class="text-right">S/ <t t-esc="fmt(o.total_fijo)"/></td></tr>
+                                    <tr><td>Sueldos básicos</td><td class="text-right">S/ <t t-esc="fmt(o.total_basico)"/></td></tr>
+                                    <tr><td>Comisiones</td><td class="text-right">S/ <t t-esc="fmt(o.total_comision)"/></td></tr>
+                                    <tr><td>Descuentos</td><td class="text-right">− S/ <t t-esc="fmt(o.total_descuento)"/></td></tr>
+                                    <tr style="font-weight: bold;"><td>Total neto a pagar</td><td class="text-right">S/ <t t-esc="fmt(o.total_neto)"/></td></tr>
+                                </table>
+                                <h5>4. Distribución de pagos</h5>
+                                <table class="table table-sm">
+                                    <tr><td>Personal con sueldo fijo</td><td class="text-right"><t t-esc="'%.2f' % (neto_fijo * 100.0 / o.total_neto if o.total_neto else 0)"/> %</td></tr>
+                                    <tr><td>Personal con básico y comisiones</td><td class="text-right"><t t-esc="'%.2f' % (neto_com * 100.0 / o.total_neto if o.total_neto else 0)"/> %</td></tr>
+                                </table>
+                            </div>
+                            <div class="col-6">
+                                <h5>5. Indicadores de la planilla</h5>
+                                <table class="table table-sm">
+                                    <tr><td>Total de trabajadores</td><td class="text-right"><t t-esc="len(o.linea_ids)"/></td></tr>
+                                    <tr><td>Trabajadores con pago</td><td class="text-right"><t t-esc="len(o.linea_ids.filtered(lambda l: l.total &gt; 0.004))"/></td></tr>
+                                    <tr><td>Trabajadores sin pago</td><td class="text-right"><t t-esc="len(o.linea_ids.filtered(lambda l: l.total &lt;= 0.004))"/></td></tr>
+                                    <tr><td>Trabajadores con descuento</td><td class="text-right"><t t-esc="len(o.linea_ids.filtered(lambda l: l.descuento_total &gt; 0.004))"/></td></tr>
+                                </table>
+                            </div>
+                        </div>
+
+                        <t t-set="obs" t-value="o.observaciones()"/>
+                        <div t-if="obs or o.nota">
+                            <h5>Observaciones</h5>
+                            <ul>
+                                <li t-foreach="obs" t-as="x"><t t-esc="x"/></li>
+                                <li t-if="o.nota"><t t-esc="o.nota"/></li>
+                            </ul>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

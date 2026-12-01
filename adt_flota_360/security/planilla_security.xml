@@ -1,0 +1,26 @@
+<odoo>
+    <record id="group_planilla" model="res.groups">
+        <field name="name">Flota 360: Planilla de pagos</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+    <record id="planilla_company_rule" model="ir.rule">
+        <field name="name">Planilla: empresas permitidas</field><field name="model_id" ref="model_adt_planilla"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="planilla_linea_company_rule" model="ir.rule">
+        <field name="name">Planilla (filas): empresas permitidas</field><field name="model_id" ref="model_adt_planilla_linea"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="planilla_descuento_company_rule" model="ir.rule">
+        <field name="name">Planilla (descuentos): empresas permitidas</field><field name="model_id" ref="model_adt_planilla_descuento"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="planilla_trabajador_company_rule" model="ir.rule">
+        <field name="name">Planilla (trabajadores): empresas permitidas</field><field name="model_id" ref="model_adt_planilla_trabajador"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="planilla_prestamo_company_rule" model="ir.rule">
+        <field name="name">Planilla (préstamos): empresas permitidas</field><field name="model_id" ref="model_adt_planilla_prestamo"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

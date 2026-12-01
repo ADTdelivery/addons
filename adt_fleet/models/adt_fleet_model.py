@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import re
 from odoo import models, fields
 from datetime import date as date_cls
 
@@ -129,10 +130,48 @@ class FieldModels(models.Model):
 
     @staticmethod
     def _tipo_documento_partner(partner):
-        """Ciudadano extranjero -> CE; peruano (o sin nacionalidad) -> DNI."""
-        if partner and partner.nationality and partner.nationality != 'peruana':
-            return ('CE', 'C.E.')
-        return ('DNI', 'D.N.I.')
+        """Determina el tipo y número de documento del partner.
+
+        Orden de validación:
+          1. l10n_latam_identification_type_id (SUNAT: '1' = DNI, '4' = Carnet de extranjería).
+          2. Número: document_number y, si está vacío, vat.
+          3. Si el tipo no es concluyente: nacionalidad (no peruana -> CE) y
+             formato del número (8 dígitos -> DNI, otro -> CE).
+
+        Retorna (tipo_doc, tipo_doc_puntos, num_doc).
+        """
+        if not partner:
+            return ('DNI', 'D.N.I.', '')
+
+        num_doc = ''
+        if 'document_number' in partner._fields:
+            num_doc = (partner.document_number or '').strip()
+        if not num_doc:
+            num_doc = (partner.vat or '').strip()
+
+        tipo = None
+        id_type = partner.l10n_latam_identification_type_id \
+            if 'l10n_latam_identification_type_id' in partner._fields else False
+        if id_type:
+            code = id_type.l10n_pe_vat_code if 'l10n_pe_vat_code' in id_type._fields else ''
+            name = (id_type.name or '').lower()
+            if code == '4' or 'extranjer' in name:
+                tipo = 'CE'
+            elif code == '1' or 'dni' in name:
+                tipo = 'DNI'
+
+        if not tipo:
+            nationality = partner.nationality if 'nationality' in partner._fields else False
+            if nationality and nationality != 'peruana':
+                tipo = 'CE'
+            elif num_doc and not re.fullmatch(r'\d{8}', num_doc):
+                tipo = 'CE'
+            else:
+                tipo = 'DNI'
+
+        if tipo == 'CE':
+            return ('CE', 'C.E.', num_doc)
+        return ('DNI', 'D.N.I.', num_doc)
 
     def _adt_report_values(self):
         """Valores dinámicos compartidos por el Acta y el Contrato."""
@@ -145,7 +184,7 @@ class FieldModels(models.Model):
         # Fecha de impresión del documento (zona horaria del usuario)
         fecha = fields.Date.context_today(self)
 
-        tipo_doc, tipo_doc_puntos = self._tipo_documento_partner(partner)
+        tipo_doc, tipo_doc_puntos, num_doc = self._tipo_documento_partner(partner)
 
         direccion = ', '.join(p.strip() for p in [
             partner.street, partner.street2,
@@ -181,7 +220,7 @@ class FieldModels(models.Model):
             'nombre': (partner.name or '').upper(),
             'tipo_doc': tipo_doc,
             'tipo_doc_puntos': tipo_doc_puntos,
-            'num_doc': partner.vat or '',
+            'num_doc': num_doc,
             'direccion': direccion,
             'rep_nombre': rep['nombre'] if rep['nombre'] != 'Representante Legal' else 'Ayte Cueva Dalia Rubí',
             'rep_dni': rep['dni'] or '48565333',

@@ -1,0 +1,552 @@
+// Planilla de pagos: tokens, botones y tablas de "Cartera y financieras" (.adt_cart, de
+// adt_comercial). El color de estado siempre va con icono y texto.
+
+.adt_pla {
+    .adt_cart__btn:disabled { opacity: .5; cursor: not-allowed; }
+    .adt_cart__muted { color: var(--cart-muted); }
+    .adt_cart__card > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+    input[type="text"], input[type="date"], input[type="number"], select, textarea {
+        height: 32px;
+        padding: 0 8px;
+        border: 1px solid var(--cart-border-strong);
+        border-radius: var(--cart-radius);
+        background: var(--cart-surface);
+        color: var(--cart-ink);
+        font: inherit;
+        &:focus { outline: none; border-color: var(--cart-accent); box-shadow: 0 0 0 3px var(--cart-focus); }
+        &[readonly] { background: var(--cart-subtle); }
+    }
+    textarea { height: auto; padding: 6px 8px; }
+}
+
+.adt_pla__header { margin-bottom: 20px; padding-bottom: 0; }
+.adt_pla__top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px 16px;
+    .adt_cart__titlebar { padding-bottom: 12px; }
+}
+.adt_pla__nav { display: flex; gap: 4px; .adt_cart__chip .fa { margin-right: 4px; } }
+
+.adt_pla__body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 1280px;
+    margin: 0 auto;
+    .adt_cart__card { margin-bottom: 0; }
+}
+
+.adt_pla__vacio {
+    padding: 40px 16px;
+    border: 1px dashed var(--cart-border-strong);
+    border-radius: var(--cart-radius);
+    background: var(--cart-surface);
+    color: var(--cart-muted);
+    text-align: center;
+    .fa { margin-right: 6px; }
+}
+.adt_pla__sin { padding: 4px 0; }
+.adt_pla__link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--cart-accent);
+    font-weight: 600;
+    cursor: pointer;
+    &:hover { text-decoration: underline; }
+    &:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cart-focus); border-radius: 3px; }
+}
+.adt_pla__tip {
+    margin: 0;
+    color: var(--cart-muted);
+    font-size: 12.5px;
+    .fa { margin-right: 4px; }
+}
+.adt_pla__btn-lg { height: 40px; padding: 0 18px; font-size: 14px; }
+.adt_pla__btn-sm { height: 26px; padding: 0 8px; font-size: 12px; }
+
+.adt_pla__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    vertical-align: middle;
+    &.is-ok { background: var(--cart-pos-bg); color: var(--cart-pos); }
+    &.is-atencion { background: var(--cart-warn-bg); color: var(--cart-warn); }
+    &.is-critico { background: var(--cart-neg-bg); color: var(--cart-neg); }
+    &.is-neutral { background: var(--cart-subtle); color: var(--cart-ink-2); border: 1px solid var(--cart-border); }
+}
+
+// ── Barra de periodo y nueva planilla ─────────────────────────────────
+
+.adt_pla__barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.adt_pla__select {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--cart-muted);
+    select { min-width: 340px; max-width: 100%; }
+}
+
+.adt_pla__nueva {
+    padding: 18px 20px;
+    border: 1px solid var(--cart-border);
+    border-radius: var(--cart-radius);
+    background: var(--cart-surface);
+}
+.adt_pla__nueva-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    h2 { font-size: 16px; font-weight: 700; .fa { color: var(--cart-muted); margin-right: 6px; } }
+}
+.adt_pla__paso {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 16px;
+    > div { flex: 1; > b { display: block; margin-bottom: 8px; } }
+}
+.adt_pla__paso-n {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--cart-accent);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+}
+.adt_pla__frecs { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; max-width: 620px; }
+.adt_pla__frec {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 10px 14px;
+    border: 1px solid var(--cart-border-strong);
+    border-radius: var(--cart-radius);
+    background: var(--cart-surface);
+    text-align: left;
+    cursor: pointer;
+    small { color: var(--cart-muted); }
+    &:hover { border-color: var(--cart-accent); }
+    &:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cart-focus); }
+    &.is-active { border-color: var(--cart-accent); background: var(--cart-info-bg); box-shadow: inset 0 0 0 1px var(--cart-accent); b { color: var(--cart-accent); } }
+}
+.adt_pla__rango {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; }
+}
+.adt_pla__nueva-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--cart-border);
+    .adt_cart__muted { max-width: 560px; font-size: 12px; }
+}
+
+// ── Cabecera de la planilla ───────────────────────────────────────────
+
+.adt_pla__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px 16px;
+    h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; }
+    p { margin-top: 4px; color: var(--cart-ink-2); }
+}
+.adt_pla__dias {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-weight: 400;
+    .adt_pla__in { width: 56px; }
+}
+
+// ── Tablas de los bloques ─────────────────────────────────────────────
+
+.adt_pla__tablewrap { max-height: none; }
+.adt_pla__table {
+    td { vertical-align: middle; }
+    tbody tr:hover td { background: var(--cart-subtle); }
+    tr.is-neg td { background: var(--cart-neg-bg); }
+    tr.is-muted td { color: var(--cart-muted); font-style: normal; opacity: .75; }
+    small { font-size: 11px; }
+}
+.adt_pla__n { width: 44px; color: var(--cart-muted); }
+.adt_pla__nombre { font-weight: 500; }
+.adt_pla__total { font-size: 13px; }
+.adt_pla__pago { width: 130px; }
+.adt_pla__acc { white-space: nowrap; text-align: right; .adt_cart__btn + .adt_cart__btn { margin-left: 4px; } }
+
+.adt_pla__in {
+    width: 96px;
+    height: 28px !important;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+    &::-webkit-outer-spin-button, &::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+}
+.adt_pla__dcell .adt_pla__in { width: 52px; }
+.adt_pla__faltas {
+    display: inline-block;
+    min-width: 22px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: var(--cart-warn-bg);
+    color: var(--cart-warn);
+    font-weight: 700;
+    text-align: center;
+    &.is-off { background: var(--cart-subtle); color: var(--cart-muted); text-decoration: line-through; }
+}
+
+.adt_pla__desc {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    min-width: 96px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px dashed var(--cart-border-strong);
+    border-radius: var(--cart-radius);
+    background: none;
+    color: var(--cart-muted);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    &.has { border-style: solid; border-color: #f2c4bf; background: var(--cart-neg-bg); color: var(--cart-neg); font-weight: 600; }
+    &:hover { border-color: var(--cart-accent); }
+    &:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cart-focus); }
+    .adt_pla__desc-add { color: var(--cart-accent); opacity: .7; }
+}
+.adt_pla__dchip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    font-size: 10px;
+    &.is-adelanto { background: var(--cart-info-bg); color: var(--cart-info); }
+    &.is-prestamo { background: var(--cart-warn-bg); color: var(--cart-warn); }
+    &.is-falta { background: var(--cart-neg-bg); color: var(--cart-neg); }
+    &.is-otro { background: var(--cart-subtle); color: var(--cart-ink-2); border: 1px solid var(--cart-border); }
+}
+
+.adt_pla__check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-weight: 400;
+    cursor: pointer;
+    input { width: 16px; height: 16px; margin: 0; }
+    span { color: var(--cart-muted); font-size: 12px; }
+}
+
+// ── Resumen, distribución e indicadores ───────────────────────────────
+
+.adt_pla__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 14px;
+    align-items: start;
+}
+.adt_pla__neto {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 8px;
+    span { color: var(--cart-muted); font-size: 12px; }
+    b { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+}
+.adt_pla__dist { display: flex; flex-direction: column; gap: 14px; }
+.adt_pla__dist-txt { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; b { font-variant-numeric: tabular-nums; } }
+.adt_pla__bar {
+    height: 8px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--cart-subtle);
+    span { display: block; height: 100%; border-radius: 4px; background: var(--cart-accent);
+           &.is-comision { background: #6b8fb8; } }
+}
+.adt_pla__kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.adt_pla__kpis--top { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.adt_pla__kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border: 1px solid var(--cart-border);
+    border-radius: var(--cart-radius);
+    background: var(--cart-subtle);
+    b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    span { color: var(--cart-muted); font-size: 12px; }
+    small { color: var(--cart-muted); font-size: 11.5px; }
+    &.is-ok b { color: var(--cart-pos); }
+    &.is-atencion b { color: var(--cart-warn); }
+    &.is-neutral b { color: var(--cart-ink-2); }
+    &--big { padding: 14px 16px; background: var(--cart-surface); b { font-size: 22px; } }
+}
+.adt_pla__obs { margin: 0; padding-left: 18px; li + li { margin-top: 4px; } }
+.adt_pla__nota { width: 100%; }
+
+// ── Popup de descuentos ───────────────────────────────────────────────
+
+.adt_pla__dlg {
+    height: auto;
+    background: transparent;
+    .adt_cart__note--warn { margin: 0 0 12px; }
+}
+.adt_pla__dlg-tot {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+    > div { display: flex; flex-direction: column; padding: 8px 10px; border-radius: var(--cart-radius); background: var(--cart-subtle); }
+    span { color: var(--cart-muted); font-size: 12px; }
+    b { font-size: 16px; font-variant-numeric: tabular-nums; }
+}
+.adt_pla__dlist {
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+    li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--cart-border);
+        > b { min-width: 80px; text-align: right; font-variant-numeric: tabular-nums; }
+    }
+    .adt_pla__dchip { width: 26px; height: 26px; font-size: 12px; flex: none; }
+}
+.adt_pla__dlist-txt {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    small { color: var(--cart-muted); }
+}
+.adt_pla__dnota { height: 26px !important; margin-top: 2px; font-size: 12px !important; }
+.adt_pla__x {
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--cart-border);
+    border-radius: var(--cart-radius);
+    background: var(--cart-surface);
+    color: var(--cart-muted);
+    cursor: pointer;
+    &:hover { border-color: var(--cart-neg); color: var(--cart-neg); }
+}
+.adt_pla__omit {
+    margin: 0 0 10px;
+    padding: 6px 10px;
+    border-radius: var(--cart-radius);
+    background: var(--cart-subtle);
+    color: var(--cart-ink-2);
+    font-size: 12.5px;
+    .fa { margin-right: 4px; color: var(--cart-muted); }
+}
+.adt_pla__dform {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--cart-border);
+    border-radius: var(--cart-radius);
+    background: var(--cart-subtle);
+    p { margin: 0; font-size: 12px; }
+}
+.adt_pla__fila {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+    label { display: flex; flex: 1 1 140px; flex-direction: column; gap: 4px; margin: 0; font-size: 12px; font-weight: 500;
+            &.is-wide { flex: 2 1 220px; } }
+}
+
+.adt_pla__seg {
+    display: inline-flex;
+    overflow: hidden;
+    border: 1px solid var(--cart-border-strong);
+    border-radius: var(--cart-radius);
+    background: var(--cart-surface);
+    button {
+        height: 30px;
+        padding: 0 12px;
+        border: 0;
+        border-right: 1px solid var(--cart-border);
+        background: none;
+        color: var(--cart-ink-2);
+        font-size: 12.5px;
+        cursor: pointer;
+        &:last-child { border-right: 0; }
+        &:hover { background: var(--cart-subtle); }
+        &.is-active { background: var(--cart-accent); color: #fff; }
+        &:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--cart-focus); }
+    }
+}
+
+// ── Trabajadores y préstamos ──────────────────────────────────────────
+
+.adt_pla__alta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    margin-bottom: 14px;
+    label { display: flex; flex: 1 1 140px; flex-direction: column; gap: 4px; margin: 0; font-size: 12px; font-weight: 500;
+            &.is-wide { flex: 2 1 220px; } }
+    > p { flex-basis: 100%; margin: 0; font-size: 12px; }
+}
+.adt_pla__tin { width: 100%; min-width: 160px; height: 28px !important; }
+.adt_pla__tsel { height: 28px !important; }
+.adt_pla__det td {
+    background: var(--cart-subtle);
+    ul { margin: 0; padding-left: 18px; }
+    p { margin: 4px 0 0; }
+}
+
+// ── Reportes ──────────────────────────────────────────────────────────
+
+.adt_pla__filtros {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px 14px;
+    margin-bottom: 14px;
+    label { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 12px; font-weight: 500; }
+}
+.adt_pla__presets { display: flex; gap: 4px; }
+.adt_pla__preset {
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--cart-border);
+    border-radius: 999px;
+    background: var(--cart-surface);
+    color: var(--cart-ink-2);
+    font-size: 12px;
+    cursor: pointer;
+    &:hover { border-color: var(--cart-accent); color: var(--cart-accent); }
+}
+.adt_pla [data-ref="reporte"] { display: flex; flex-direction: column; gap: 14px; }
+
+@media (max-width: 768px) {
+    .adt_pla__select select { min-width: 0; }
+    .adt_pla__dlg-tot { grid-template-columns: 1fr; }
+}
+
+// ── Planilla siempre abierta: periodo, navegación y barra de pago ─────
+
+.adt_pla__per {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+}
+.adt_pla__frec-tabs { flex-basis: 100%; width: max-content; small { opacity: .7; margin-left: 2px; } }
+.adt_pla__per-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.adt_pla__per-tit {
+    min-width: 260px;
+    text-align: center;
+    h2 { font-size: 18px; font-weight: 700; }
+    p { margin-top: 2px; color: var(--cart-muted); font-size: 12.5px; }
+}
+.adt_pla__flecha {
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--cart-border-strong);
+    border-radius: 50%;
+    background: var(--cart-surface);
+    color: var(--cart-ink-2);
+    cursor: pointer;
+    &:hover { border-color: var(--cart-accent); color: var(--cart-accent); }
+    &:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cart-focus); }
+}
+.adt_pla__atrasadas { margin: 0; .adt_pla__link { color: var(--cart-warn); } }
+.adt_pla__dias { margin-left: 6px; }
+
+.adt_pla__table tr.is-pagado td { background: var(--cart-pos-bg); }
+.adt_pla__pagado { color: var(--cart-pos); font-weight: 600; white-space: nowrap; }
+.adt_pla__deshacer { font-size: 11.5px; font-weight: 400; color: var(--cart-muted); }
+
+.adt_pla__paybar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 12px 18px;
+    border: 1px solid var(--cart-border-strong);
+    border-radius: var(--cart-radius);
+    background: var(--cart-surface);
+    box-shadow: 0 -4px 16px rgba(16, 24, 40, .08);
+}
+.adt_pla__paybar-txt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    span { color: var(--cart-muted); }
+    b { font-size: 22px; font-variant-numeric: tabular-nums; }
+    small { color: var(--cart-muted); }
+    &.is-ok { color: var(--cart-pos); b { font-size: 15px; } }
+}
+
+// ── Adelantos y préstamos ─────────────────────────────────────────────
+
+.adt_pla__entrega .adt_pla__fila { margin-top: 2px; }
+.adt_pla__entrega .adt_pla__frecs { max-width: 720px; }
+.adt_pla__otras {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 0 10px;
+    color: var(--cart-muted);
+    font-size: 12px;
+    font-weight: 400;
+    input { width: 64px; }
+}
+.adt_pla__preview { color: var(--cart-ink-2); b { color: var(--cart-ink); } }
+.adt_pla__dform-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.adt_pla__x.is-txt { width: auto; padding: 0 8px; white-space: nowrap; font-size: 12px; &:hover { border-color: var(--cart-accent); color: var(--cart-accent); } }
+.adt_pla__frec.is-off {
+    border-style: dashed;
+    background: var(--cart-subtle);
+    color: var(--cart-muted);
+    cursor: not-allowed;
+    &:hover { border-color: var(--cart-border-strong); }
+}
+.adt_pla__frec-pagado { color: var(--cart-pos) !important; font-weight: 600; }
+
+// ── Reportes por mes ──────────────────────────────────────────────────
+.adt_pla__filtros { justify-content: space-between; align-items: center; }
+.adt_pla__mes .adt_pla__per-tit { min-width: 200px; }
+.adt_pla__filtros-der { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.adt_pla__rango-libre { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
