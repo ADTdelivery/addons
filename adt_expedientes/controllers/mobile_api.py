@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from odoo import http, SUPERUSER_ID, fields as odoo_fields
 from odoo.http import request
-from odoo.exceptions import AccessDenied
+from odoo.exceptions import AccessDenied, UserError
 from odoo.http import Response
 import json
 import base64
@@ -23,7 +23,7 @@ CAMPOS_PASAPORTE = (
 )
 ERROR_PASAPORTE = 'El pasaporte ya no se registra; los clientes extranjeros deben usar Carné de Extranjería.'
 
-# Documentos adicionales opcionales (PDF, Word o imagen): ver adt.expediente.DOCUMENTOS_ADICIONALES.
+# Documentos adicionales opcionales (solo imagen JPG / PNG): ver adt.expediente.DOCUMENTOS_ADICIONALES.
 DOCUMENTOS_ADICIONALES = ('archivo_filtro_licencia', 'archivo_no_adeudo')
 MAX_DOCUMENTO_ADICIONAL_MB = 15
 
@@ -924,7 +924,7 @@ class AdtExpedientesMobileAPI(http.Controller):
             'cliente_occupation_code': rec.cliente_occupation_code,
             'vehiculo': rec.vehiculo,
             'state': rec.state,
-            # Opcionales (PDF, Word o imagen): no cuentan para el progreso.
+            # Opcionales (solo imagen): no cuentan para el progreso.
             'documentos_adicionales': self._documentos_adicionales_data(rec),
         }
         return {'success': True, 'data': data}
@@ -1194,7 +1194,7 @@ class AdtExpedientesMobileAPI(http.Controller):
     @http.route('/adt_expedientes/mobile/expediente/upload_document', type='json', auth='none', methods=['POST'], csrf=False)
     @json_safe()
     def expediente_upload_document(self, expediente_id=None, field_name=None, file_base64=None, file_name=None, **kwargs):
-        """Sube (o quita) un documento adicional opcional del expediente: PDF, Word o imagen.
+        """Sube (o quita) un documento adicional opcional del expediente: imagen JPG o PNG.
 
         Request:
             {"expediente_id": 34,
@@ -1445,7 +1445,7 @@ class AdtExpedientesMobileAPI(http.Controller):
                     missing.append('foto_contrato_alquiler_or_propietario_contacto')
 
             exp['missing'] = missing
-            # Opcionales (PDF, Word o imagen): no entran en missing.
+            # Opcionales (solo imagen): no entran en missing.
             exp['documentos_adicionales'] = self._documentos_adicionales_data(r)
 
             data.append(exp)
@@ -2075,7 +2075,7 @@ class AdtExpedientesMobileAPI(http.Controller):
                 'vivienda': vivienda,
                 'referencias': referencias,
                 'beneficiario': beneficiario,
-                # Opcionales (PDF, Word o imagen): no se incluyen en required/completed del progreso.
+                # Opcionales (solo imagen): no se incluyen en required/completed del progreso.
                 'documentos_adicionales': self._documentos_adicionales_data(r),
                 'progress': progress
             })
@@ -2108,6 +2108,11 @@ class AdtExpedientesMobileAPI(http.Controller):
         if not rec.exists():
             return {'success': False, 'error': 'expediente not found'}
 
+        # Expediente cargado en un solo archivo (PDF o Word) aceptado: no se genera el reporte
+        # (ver _check_pdf_generable); se entrega ese archivo. origen: 'archivo' | 'generado'.
+        if rec.requisitos_cubiertos:
+            return self._archivo_consolidado_data(rec)
+
         try:
             report = request.env.ref('adt_expedientes.action_report_adt_expediente_pdf').with_user(SUPERUSER_ID).sudo()
             pdf_content, _content_type = report._render_qweb_pdf([rec.id])
@@ -2123,11 +2128,44 @@ class AdtExpedientesMobileAPI(http.Controller):
                     'mimetype': 'application/pdf',
                     'size': len(pdf_content or b''),
                     'content_base64': base64.b64encode(pdf_content or b'').decode('ascii'),
+                    'origen': 'generado',
                 }
             }
+        except UserError as e:
+            # Error de negocio: el mensaje es para el usuario.
+            _logger.warning('PDF not generated for expediente %s: %s', rec.id, e)
+            return {'success': False, 'error': str(e.args[0] if e.args else e)}
         except Exception as e:
             _logger.error('Error generating PDF for expediente %s: %s', rec.id, str(e), exc_info=True)
             return {'success': False, 'error': 'failed to generate pdf'}
+
+    @staticmethod
+    def _archivo_consolidado_data(rec):
+        """El expediente en un solo archivo, con la misma forma de respuesta que download_pdf."""
+        datos = rec.with_context(bin_size=False).archivo_consolidado
+        if not datos:
+            return {'success': False, 'error': 'expediente file not found'}
+        if isinstance(datos, bytes):
+            datos = datos.decode('ascii')
+        contenido = base64.b64decode(datos)
+        mime, ext = next(((m, e) for firma, m, e in (
+            (b'%PDF', 'application/pdf', '.pdf'),
+            (b'PK\x03\x04', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.docx'),
+            (b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1', 'application/msword', '.doc'),
+        ) if contenido.startswith(firma)), ('application/octet-stream', ''))
+        safe_client_name = (rec.cliente_id.name or 'cliente').replace(' ', '_')
+        filename = rec.archivo_consolidado_nombre or f'Expediente_{rec.id}_{safe_client_name}{ext}'
+        return {
+            'success': True,
+            'data': {
+                'expediente_id': rec.id,
+                'filename': filename,
+                'mimetype': mime,
+                'size': len(contenido),
+                'content_base64': datos,
+                'origen': 'archivo',
+            }
+        }
 
     def _workshop_auth_or_error(self):
         user, err = self._ensure_auth()

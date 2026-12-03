@@ -125,8 +125,8 @@
         "method": "POST",
         "header": [ { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" } ],
         "url": { "raw": "{{base_url}}/adt_expedientes/mobile/expediente/upload_document", "host": ["{{base_url}}"], "path": ["adt_expedientes","mobile","expediente","upload_document"] },
-        "body": { "mode": "raw", "raw": "{\n  \"expediente_id\": 34,\n  \"field_name\": \"archivo_filtro_licencia\",\n  \"file_base64\": \"<BASE64 PDF / WORD / IMAGEN>\",\n  \"file_name\": \"filtro_licencia.pdf\"\n}" },
-        "description": "Opcional. field_name: archivo_filtro_licencia | archivo_no_adeudo. Formatos: PDF, Word (.doc/.docx) o imagen (JPG, PNG, WEBP, GIF, HEIC), hasta 15 MB. file_base64 null quita el archivo. Revisión: set_doc_state con field_state estado_archivo_filtro_licencia / estado_archivo_no_adeudo."
+        "body": { "mode": "raw", "raw": "{\n  \"expediente_id\": 34,\n  \"field_name\": \"archivo_filtro_licencia\",\n  \"file_base64\": \"<BASE64 IMAGEN JPG / PNG>\",\n  \"file_name\": \"filtro_licencia.jpg\"\n}" },
+        "description": "Opcional. field_name: archivo_filtro_licencia | archivo_no_adeudo. Formato: solo imagen JPG o PNG (entra en el PDF del expediente), hasta 15 MB. file_base64 null quita el archivo. Revisión: set_doc_state con field_state estado_archivo_filtro_licencia / estado_archivo_no_adeudo."
       },
       "response": []
     },

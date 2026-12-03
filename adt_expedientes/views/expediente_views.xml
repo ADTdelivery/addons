@@ -949,11 +949,12 @@
 
                     <separator string="DOCUMENTOS ADICIONALES (OPCIONALES)"/>
 
-                    <!-- PDF, Word o imagen. No cuentan para el progreso ni el estado del expediente. -->
+                    <!-- Solo imagen (JPG / PNG) para que entren en el PDF. No cuentan para el progreso ni el estado. -->
                     <group>
                         <group string="Filtro de licencia de conducir">
                             <field name="archivo_filtro_licencia_nombre" invisible="1"/>
-                            <field name="archivo_filtro_licencia" filename="archivo_filtro_licencia_nombre" widget="binary" string="Archivo"/>
+                            <field name="archivo_filtro_licencia" filename="archivo_filtro_licencia_nombre" widget="binary" string="Imagen"
+                                   options="{'accepted_file_extensions': '.jpg,.jpeg,.png'}"/>
                             <field name="estado_archivo_filtro_licencia" string="Estado"
                                    attrs="{'invisible': [('archivo_filtro_licencia', '=', False)]}"/>
                             <field name="obs_archivo_filtro_licencia" placeholder="Motivo del rechazo..." nolabel="1" colspan="2"
@@ -961,7 +962,8 @@
                         </group>
                         <group string="Carta de no adeudo">
                             <field name="archivo_no_adeudo_nombre" invisible="1"/>
-                            <field name="archivo_no_adeudo" filename="archivo_no_adeudo_nombre" widget="binary" string="Archivo"/>
+                            <field name="archivo_no_adeudo" filename="archivo_no_adeudo_nombre" widget="binary" string="Imagen"
+                                   options="{'accepted_file_extensions': '.jpg,.jpeg,.png'}"/>
                             <field name="estado_archivo_no_adeudo" string="Estado"
                                    attrs="{'invisible': [('archivo_no_adeudo', '=', False)]}"/>
                             <field name="obs_archivo_no_adeudo" placeholder="Motivo del rechazo..." nolabel="1" colspan="2"
@@ -982,8 +984,8 @@
                                attrs="{'invisible': [('archivo_filtro_licencia_tipo', '!=', 'imagen')]}"/>
                         <div class="alert alert-info mb-0" role="status"
                              attrs="{'invisible': [('archivo_filtro_licencia_tipo', 'not in', ('word', 'otro'))]}">
-                            Este formato no se puede mostrar en el navegador (Word o HEIC).
-                            Descárgalo desde el campo <strong>Archivo</strong> del filtro de licencia.
+                            Este archivo se cargó antes de exigir imágenes y no se puede mostrar aquí.
+                            Descárgalo desde el campo <strong>Imagen</strong> o reemplázalo por una foto JPG o PNG.
                         </div>
                     </div>
 

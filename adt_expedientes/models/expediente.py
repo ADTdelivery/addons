@@ -389,11 +389,11 @@ class AdtExpediente(models.Model):
     # ======================
     # DOCUMENTOS ADICIONALES (OPCIONALES)
     # ======================
-    # PDF, Word o imagen. No cuentan para el progreso ni el estado del expediente;
+    # Solo imagen (JPG / PNG) para que entren en el PDF. No cuentan para el progreso ni el estado;
     # se revisan (aceptado / rechazado) como el resto de documentos.
 
     archivo_filtro_licencia = fields.Binary(attachment=True, string='Filtro de licencia de conducir',
-                                            help='PDF, Word o imagen con el filtro (récord) de la licencia de conducir.')
+                                            help='Foto (JPG o PNG) del filtro (récord) de la licencia de conducir.')
     archivo_filtro_licencia_nombre = fields.Char(string='Nombre del archivo (filtro de licencia)')
     estado_archivo_filtro_licencia = fields.Selection([
         ('aceptado', 'Aceptado'),
@@ -415,7 +415,7 @@ class AdtExpediente(models.Model):
                                                    compute='_compute_vista_previa_filtro_licencia')
 
     archivo_no_adeudo = fields.Binary(attachment=True, string='Carta de no adeudo',
-                                      help='PDF, Word o imagen con la carta de no adeudo.')
+                                      help='Foto (JPG o PNG) de la carta de no adeudo.')
     archivo_no_adeudo_nombre = fields.Char(string='Nombre del archivo (carta de no adeudo)')
     estado_archivo_no_adeudo = fields.Selection([
         ('aceptado', 'Aceptado'),
@@ -431,20 +431,10 @@ class AdtExpediente(models.Model):
     }
 
     # Firmas de los formatos admitidos en los documentos adicionales: (firma, desplazamiento, formato, mimetype).
+    # Solo imágenes que el PDF del expediente (wkhtmltopdf) puede insertar: JPEG y PNG.
     FIRMAS_DOCUMENTO_ADICIONAL = (
-        (b'%PDF', 0, 'PDF', 'application/pdf'),
-        (b'PK\x03\x04', 0, 'Word (.docx)',
-         'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
-        (b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1', 0, 'Word (.doc)', 'application/msword'),
         (b'\xff\xd8\xff', 0, 'JPEG', 'image/jpeg'),
         (b'\x89PNG\r\n\x1a\n', 0, 'PNG', 'image/png'),
-        (b'GIF8', 0, 'GIF', 'image/gif'),
-        (b'WEBP', 8, 'WEBP', 'image/webp'),
-        (b'ftypheic', 4, 'HEIC', 'image/heic'),
-        (b'ftypheix', 4, 'HEIC', 'image/heic'),
-        (b'ftyphevc', 4, 'HEIC', 'image/heic'),
-        (b'ftypmif1', 4, 'HEIF', 'image/heif'),
-        (b'ftypmsf1', 4, 'HEIF', 'image/heif'),
     )
 
     @classmethod
@@ -530,12 +520,8 @@ class AdtExpediente(models.Model):
                     continue
                 cabecera = base64.b64decode(datos[:24])
                 if not self._formato_documento_adicional(cabecera):
-                    raise ValidationError('%s: el archivo debe ser PDF, Word (.doc / .docx) o una imagen '
-                                          '(JPG, PNG, WEBP, GIF o HEIC).' % etiqueta)
-                nombre = (rec[campo + '_nombre'] or '').lower()
-                # Un .docx es un ZIP: la extensión evita aceptar otros comprimidos.
-                if cabecera.startswith(b'PK') and nombre and not nombre.endswith('.docx'):
-                    raise ValidationError('%s: el archivo comprimido no es un documento Word (.docx).' % etiqueta)
+                    raise ValidationError('%s: sube una imagen JPG o PNG (foto del documento) para que '
+                                          'aparezca en el PDF del expediente.' % etiqueta)
 
     def _marcar_documentos_adicionales(self, vals):
         """Un archivo nuevo vuelve a revisión; al quitarlo se limpian su nombre y su revisión."""

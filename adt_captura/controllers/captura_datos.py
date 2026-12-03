@@ -22,7 +22,7 @@ ADJUNTOS_PERMITIDOS = {
     ('adt.captura.record', 'evidencia_entrega'),
     ('adt.captura.appeal', 'appeal_evidence'),
     ('res.partner', 'image_dni'),
-    # Documentos adicionales opcionales del expediente (PDF, Word o imagen).
+    # Documentos adicionales opcionales del expediente (imagen JPG / PNG).
     ('adt.expediente', 'archivo_filtro_licencia'),
     ('adt.expediente', 'archivo_no_adeudo'),
 }

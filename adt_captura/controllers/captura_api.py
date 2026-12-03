@@ -237,7 +237,7 @@ class CapturaAPI(http.Controller):
         return pdf, self._nombre_pdf_expediente(expediente), 'application/pdf'
 
     def _documentos_adicionales(self, expediente):
-        """Documentos adicionales opcionales cargados (PDF, Word o imagen), cada uno con su URL firmada."""
+        """Documentos adicionales opcionales cargados (imagen JPG / PNG), cada uno con su URL firmada."""
         campos = [d for d in DOCUMENTOS_ADICIONALES if d[0] in expediente._fields]
         if not campos:
             return []
