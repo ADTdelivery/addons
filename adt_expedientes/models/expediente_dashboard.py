@@ -22,6 +22,9 @@ DOCUMENTOS = {
     'estado_foto_tarjeta': 'Tarjeta de propiedad',
     'estado_foto_sentinel': 'Sentinel',
     'estado_referencias': 'Referencias',
+    # Opcionales: solo aparecen como observados si se cargaron y se rechazaron.
+    'estado_archivo_filtro_licencia': 'Filtro de licencia',
+    'estado_archivo_no_adeudo': 'Carta de no adeudo',
 }
 
 # Etapas del flujo, en orden. "grupo" resume el estado para los indicadores.

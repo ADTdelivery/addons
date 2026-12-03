@@ -63,6 +63,9 @@ odoo.define('adt_flota_360.Flota360', function (require) {
     var ACEPTA_DOCUMENTO = 'image/*,application/pdf';
     var ACEPTA_CONSOLIDADO = '.pdf,.doc,.docx,application/pdf,application/msword,' +
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    // Documentos adicionales opcionales del expediente: PDF, Word o imagen (ver EXPEDIENTE_GRUPOS en flota_360_ops.py).
+    var DOCUMENTOS_ADICIONALES = ['archivo_filtro_licencia', 'archivo_no_adeudo'];
+    var ACEPTA_DOCUMENTO_ADICIONAL = 'image/*,' + ACEPTA_CONSOLIDADO;
     var ICONO_SECCION = {
         'Identificación': 'fa-id-card-o', 'Datos personales': 'fa-user-o', 'Contacto': 'fa-phone',
         'Dirección': 'fa-map-marker', 'Vehículo': 'fa-motorcycle',
@@ -3378,7 +3381,8 @@ odoo.define('adt_flota_360.Flota360', function (require) {
             ev.stopPropagation();
             this._subirA = this._ref3(ev.currentTarget.getAttribute('data-subir'));
             this._ref('archivo').attr('accept', this._subirA.campo === CONSOLIDADO ? ACEPTA_CONSOLIDADO
-                : (this._subirA.campo === 'cf_pdf' ? '.pdf,application/pdf' : ACEPTA_DOCUMENTO))
+                : (this._subirA.campo === 'cf_pdf' ? '.pdf,application/pdf'
+                    : (DOCUMENTOS_ADICIONALES.indexOf(this._subirA.campo) !== -1 ? ACEPTA_DOCUMENTO_ADICIONAL : ACEPTA_DOCUMENTO)))
                 .val('').trigger('click');
         },
 
@@ -3422,6 +3426,12 @@ odoo.define('adt_flota_360.Flota360', function (require) {
             if (consolidado && !/\.(pdf|docx?)$/i.test(archivo.name)) {
                 this.displayNotification({type: 'danger', title: 'Formato no admitido',
                     message: 'El expediente en un solo archivo debe ser PDF o Word (.doc / .docx).'});
+                return Promise.resolve();
+            }
+            if (DOCUMENTOS_ADICIONALES.indexOf(destino.campo) !== -1 &&
+                    !(/\.(pdf|docx?)$/i.test(archivo.name) || /^image\//.test(archivo.type || ''))) {
+                this.displayNotification({type: 'danger', title: 'Formato no admitido',
+                    message: 'El documento debe ser PDF, Word (.doc / .docx) o una imagen.'});
                 return Promise.resolve();
             }
             var $zona = this.$('[data-subir-zona="' + destino.modelo + '|' + destino.res_id + '|' + destino.campo + '"]').addClass('is-loading');

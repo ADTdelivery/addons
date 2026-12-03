@@ -26,6 +26,11 @@ DOC_FIRMAS_MIME = (
     (b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1', 'application/msword', '.doc'),
 )
 DOC_EXT_MIME = {ext: mime for _f, mime, ext in DOC_FIRMAS_MIME}
+# Documentos adicionales opcionales del expediente: campo binario -> clave en la respuesta.
+DOCUMENTOS_ADICIONALES = (
+    ('archivo_filtro_licencia', 'filtro_licencia', 'Filtro de licencia de conducir'),
+    ('archivo_no_adeudo', 'no_adeudo', 'Carta de no adeudo'),
+)
 # Orden de GET /api/adt/captura/mora (parámetro order).
 MORA_ORDENES = {
     # Lo que debe cada uno: cuotas vencidas + papeletas SAT pendientes; a igual monto, más días de mora.
@@ -231,6 +236,27 @@ class CapturaAPI(http.Controller):
         pdf, _tipo = reporte.with_user(SUPERUSER_ID).sudo()._render_qweb_pdf([expediente.id])
         return pdf, self._nombre_pdf_expediente(expediente), 'application/pdf'
 
+    def _documentos_adicionales(self, expediente):
+        """Documentos adicionales opcionales cargados (PDF, Word o imagen), cada uno con su URL firmada."""
+        campos = [d for d in DOCUMENTOS_ADICIONALES if d[0] in expediente._fields]
+        if not campos:
+            return []
+        adjuntos = {a.res_field: a for a in request.env['ir.attachment'].sudo().search([
+            ('res_model', '=', 'adt.expediente'), ('res_id', '=', expediente.id),
+            ('res_field', 'in', [c for c, _k, _l in campos])])}
+        host = request.httprequest.host_url
+        res = []
+        for campo, clave, etiqueta in campos:
+            att = adjuntos.get(campo)
+            if not att:
+                continue
+            archivo = datos.adjunto_data(att, host, nombre=expediente[campo + '_nombre'] or None)
+            archivo.update(clave=clave, label=etiqueta,
+                           estado=expediente['estado_' + campo] or None,
+                           observaciones=expediente['obs_' + campo] or None)
+            res.append(archivo)
+        return res
+
     def _expediente_data(self, expediente):
         """Expediente para la app: datos básicos, el documento (una URL) y las referencias."""
         referencias = []
@@ -258,6 +284,8 @@ class CapturaAPI(http.Controller):
                 'name': expediente.asesora_id.name or '',
             } if expediente.asesora_id else None,
             'documento': self._documento_expediente(expediente),
+            # Opcionales: filtro de licencia y carta de no adeudo ([] si no se cargaron).
+            'documentos_adicionales': self._documentos_adicionales(expediente),
             'referencias': referencias,
         }
 

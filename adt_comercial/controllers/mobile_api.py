@@ -4245,6 +4245,9 @@ def _build_expediente_documents(expediente):
         ('foto_ubicacion_actual', 'Ubicación Actual', 'OTHER'),
         ('foto_fachada_domicilio', 'Fachada Domicilio', 'OTHER'),
         ('foto_contrato_alquiler', 'Contrato de Alquiler', 'CONTRACT'),
+        # Opcionales: PDF, Word o imagen (el mimetype sale del adjunto).
+        ('archivo_filtro_licencia', 'Filtro de Licencia de Conducir', 'OTHER'),
+        ('archivo_no_adeudo', 'Carta de No Adeudo', 'OTHER'),
     ]
 
     base_url = _get_base_url()

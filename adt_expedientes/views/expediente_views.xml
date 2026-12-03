@@ -947,6 +947,46 @@
 
                     </group>
 
+                    <separator string="DOCUMENTOS ADICIONALES (OPCIONALES)"/>
+
+                    <!-- PDF, Word o imagen. No cuentan para el progreso ni el estado del expediente. -->
+                    <group>
+                        <group string="Filtro de licencia de conducir">
+                            <field name="archivo_filtro_licencia_nombre" invisible="1"/>
+                            <field name="archivo_filtro_licencia" filename="archivo_filtro_licencia_nombre" widget="binary" string="Archivo"/>
+                            <field name="estado_archivo_filtro_licencia" string="Estado"
+                                   attrs="{'invisible': [('archivo_filtro_licencia', '=', False)]}"/>
+                            <field name="obs_archivo_filtro_licencia" placeholder="Motivo del rechazo..." nolabel="1" colspan="2"
+                                   attrs="{'invisible': ['|', ('archivo_filtro_licencia', '=', False), ('estado_archivo_filtro_licencia', '!=', 'rechazado')]}"/>
+                        </group>
+                        <group string="Carta de no adeudo">
+                            <field name="archivo_no_adeudo_nombre" invisible="1"/>
+                            <field name="archivo_no_adeudo" filename="archivo_no_adeudo_nombre" widget="binary" string="Archivo"/>
+                            <field name="estado_archivo_no_adeudo" string="Estado"
+                                   attrs="{'invisible': [('archivo_no_adeudo', '=', False)]}"/>
+                            <field name="obs_archivo_no_adeudo" placeholder="Motivo del rechazo..." nolabel="1" colspan="2"
+                                   attrs="{'invisible': ['|', ('archivo_no_adeudo', '=', False), ('estado_archivo_no_adeudo', '!=', 'rechazado')]}"/>
+                        </group>
+                    </group>
+
+                    <!-- Vista previa del filtro de licencia (se lee del archivo guardado). -->
+                    <field name="archivo_filtro_licencia_tipo" invisible="1"/>
+                    <div class="mb-3" attrs="{'invisible': [('archivo_filtro_licencia_tipo', '=', False)]}">
+                        <div class="o_form_label mb-2">
+                            <strong>Vista previa: filtro de licencia de conducir</strong>
+                        </div>
+                        <field name="archivo_filtro_licencia_pdf" widget="pdf_viewer" nolabel="1" readonly="1"
+                               attrs="{'invisible': [('archivo_filtro_licencia_tipo', '!=', 'pdf')]}"/>
+                        <field name="archivo_filtro_licencia_imagen" widget="image" nolabel="1" readonly="1"
+                               options="{'size': [0, 480], 'zoom': true}"
+                               attrs="{'invisible': [('archivo_filtro_licencia_tipo', '!=', 'imagen')]}"/>
+                        <div class="alert alert-info mb-0" role="status"
+                             attrs="{'invisible': [('archivo_filtro_licencia_tipo', 'not in', ('word', 'otro'))]}">
+                            Este formato no se puede mostrar en el navegador (Word o HEIC).
+                            Descárgalo desde el campo <strong>Archivo</strong> del filtro de licencia.
+                        </div>
+                    </div>
+
                     <separator string="BENEFICIARIO (OPCIONAL)"/>
 
                     <group>

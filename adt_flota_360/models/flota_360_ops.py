@@ -67,6 +67,10 @@ EXPEDIENTE_GRUPOS = [
     ('beneficiario', 'Beneficiario (opcional)', [
         ('foto_beneficiario', 'Documento del beneficiario', [('foto_beneficiario_documento', '')], 'opcional'),
     ]),
+    ('adicionales', 'Documentos adicionales (opcional)', [
+        ('archivo_filtro_licencia', 'Filtro de licencia de conducir', [('archivo_filtro_licencia', '')], 'opcional'),
+        ('archivo_no_adeudo', 'Carta de no adeudo', [('archivo_no_adeudo', '')], 'opcional'),
+    ]),
 ]
 
 # Archivos del vehículo: campo binario -> (etiqueta, campo con el nombre del archivo, requerido).
@@ -655,8 +659,9 @@ class AdtFlota360Ops(models.AbstractModel):
         nombre_campo = next((d[2] for d in VEHICULO_DOCUMENTOS if d[0] == campo), None)
         if modelo == 'fleet.vehicle' and nombre_campo in rec._fields:
             vals[nombre_campo] = (nombre or '')[:200]
-        if consolidado:
-            vals[CONSOLIDADO + '_nombre'] = (nombre or '')[:200]
+        # Nombre original del archivo, si el modelo lo guarda (<campo>_nombre): consolidado y documentos adicionales.
+        if modelo == 'adt.expediente' and campo + '_nombre' in rec._fields:
+            vals[campo + '_nombre'] = (nombre or '')[:200]
         if modelo == 'fleet.vehicle' and campo == 'cf_pdf':
             vals['cf_pdf_nombre'] = (nombre or '')[:200]
         rec.write(vals)
@@ -771,6 +776,12 @@ class AdtFlota360Ops(models.AbstractModel):
                 if not fotos:
                     continue
                 archivos = [self._archivo(e, f, adjuntos.get(f), l) for f, l in fotos]
+                for a in archivos:
+                    # Documentos que admiten PDF / Word: nombre original y marca de Word para la vista.
+                    if a['cargado'] and a['campo'] + '_nombre' in e._fields:
+                        a['nombre'] = e[a['campo'] + '_nombre'] or ''
+                        if not a['imagen'] and a['mimetype'] != 'application/pdf':
+                            a['word'] = a['nombre'].lower().endswith(('.doc', '.docx')) or 'word' in a['mimetype']
                 cargados = sum(1 for a in archivos if a['cargado'])
                 if not self._aplica_documento(e, condicion, bool(cargados)):
                     continue

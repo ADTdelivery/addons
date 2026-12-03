@@ -1,5 +1,6 @@
 from odoo import models, fields, api
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools import human_size
 import base64
 import logging
 
@@ -386,6 +387,171 @@ class AdtExpediente(models.Model):
     ], string='Parentesco del beneficiario')
 
     # ======================
+    # DOCUMENTOS ADICIONALES (OPCIONALES)
+    # ======================
+    # PDF, Word o imagen. No cuentan para el progreso ni el estado del expediente;
+    # se revisan (aceptado / rechazado) como el resto de documentos.
+
+    archivo_filtro_licencia = fields.Binary(attachment=True, string='Filtro de licencia de conducir',
+                                            help='PDF, Word o imagen con el filtro (récord) de la licencia de conducir.')
+    archivo_filtro_licencia_nombre = fields.Char(string='Nombre del archivo (filtro de licencia)')
+    estado_archivo_filtro_licencia = fields.Selection([
+        ('aceptado', 'Aceptado'),
+        ('rechazado', 'Rechazado')
+    ], default='aceptado')
+    obs_archivo_filtro_licencia = fields.Text(string='Observaciones filtro de licencia')
+
+    # Vista previa en el formulario: PDF en el visor integrado, imagen tal cual. Word no se
+    # puede mostrar en el navegador (se descarga). No se guardan: se leen del archivo cargado.
+    archivo_filtro_licencia_tipo = fields.Selection([
+        ('pdf', 'PDF'),
+        ('imagen', 'Imagen'),
+        ('word', 'Word'),
+        ('otro', 'Otro'),
+    ], string='Tipo de archivo (filtro de licencia)', compute='_compute_vista_previa_filtro_licencia')
+    archivo_filtro_licencia_pdf = fields.Binary(string='Vista previa del filtro de licencia (PDF)',
+                                                compute='_compute_vista_previa_filtro_licencia')
+    archivo_filtro_licencia_imagen = fields.Binary(string='Vista previa del filtro de licencia (imagen)',
+                                                   compute='_compute_vista_previa_filtro_licencia')
+
+    archivo_no_adeudo = fields.Binary(attachment=True, string='Carta de no adeudo',
+                                      help='PDF, Word o imagen con la carta de no adeudo.')
+    archivo_no_adeudo_nombre = fields.Char(string='Nombre del archivo (carta de no adeudo)')
+    estado_archivo_no_adeudo = fields.Selection([
+        ('aceptado', 'Aceptado'),
+        ('rechazado', 'Rechazado')
+    ], default='aceptado')
+    obs_archivo_no_adeudo = fields.Text(string='Observaciones carta de no adeudo')
+
+    # campo binario -> etiqueta. Los nombres no empiezan por "foto_" a propósito: no son
+    # fotos editables ni entran en el PDF generado como imagen obligatoria.
+    DOCUMENTOS_ADICIONALES = {
+        'archivo_filtro_licencia': 'Filtro de licencia de conducir',
+        'archivo_no_adeudo': 'Carta de no adeudo',
+    }
+
+    # Firmas de los formatos admitidos en los documentos adicionales: (firma, desplazamiento, formato, mimetype).
+    FIRMAS_DOCUMENTO_ADICIONAL = (
+        (b'%PDF', 0, 'PDF', 'application/pdf'),
+        (b'PK\x03\x04', 0, 'Word (.docx)',
+         'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
+        (b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1', 0, 'Word (.doc)', 'application/msword'),
+        (b'\xff\xd8\xff', 0, 'JPEG', 'image/jpeg'),
+        (b'\x89PNG\r\n\x1a\n', 0, 'PNG', 'image/png'),
+        (b'GIF8', 0, 'GIF', 'image/gif'),
+        (b'WEBP', 8, 'WEBP', 'image/webp'),
+        (b'ftypheic', 4, 'HEIC', 'image/heic'),
+        (b'ftypheix', 4, 'HEIC', 'image/heic'),
+        (b'ftyphevc', 4, 'HEIC', 'image/heic'),
+        (b'ftypmif1', 4, 'HEIF', 'image/heif'),
+        (b'ftypmsf1', 4, 'HEIF', 'image/heif'),
+    )
+
+    @classmethod
+    def _formato_documento_adicional(cls, cabecera):
+        """(formato, mimetype) según los primeros bytes del archivo, o None si no se admite."""
+        for firma, desde, formato, mime in cls.FIRMAS_DOCUMENTO_ADICIONAL:
+            if cabecera[desde:desde + len(firma)] == firma:
+                return formato, mime
+        return None
+
+    def documento_adicional_info(self, campo):
+        """Descriptor de un documento adicional para las APIs: presencia, nombre, mimetype y revisión."""
+        self.ensure_one()
+        # Sin leer el binario: el adjunto guarda el mimetype y el tamaño.
+        adjunto = self.env['ir.attachment'].sudo().search([
+            ('res_model', '=', self._name), ('res_id', '=', self.id), ('res_field', '=', campo)], limit=1)
+        presente = bool(adjunto)
+        return {
+            'field': campo,
+            'label': self.DOCUMENTOS_ADICIONALES.get(campo, campo),
+            'present': presente,
+            'nombre': (self[campo + '_nombre'] or adjunto.name or None) if presente else None,
+            'mimetype': (adjunto.mimetype or 'application/octet-stream') if presente else None,
+            'size': (adjunto.file_size or 0) if presente else 0,
+            'state': self['estado_' + campo] if presente else None,
+            'obs': (self['obs_' + campo] or '') if presente else '',
+        }
+
+    # Imágenes que el navegador muestra (HEIC no: queda como "otro" y se descarga).
+    MIMETYPES_IMAGEN_PREVISUALIZABLE = ('image/jpeg', 'image/png', 'image/gif', 'image/webp')
+
+    @api.depends('archivo_filtro_licencia')
+    def _compute_vista_previa_filtro_licencia(self):
+        campo = 'archivo_filtro_licencia'
+        # El cliente web lee el formulario con bin_size: se envía el tamaño y el widget pide
+        # el contenido por URL (/web/content o /web/image) solo cuando lo muestra.
+        bin_size = self.env.context.get('bin_size')
+        # Registros guardados: el adjunto ya tiene el mimetype y el tamaño (no se lee el archivo).
+        # En un registro sin guardar se muestra el archivo guardado hasta que se guarde.
+        ids = [rec._origin.id for rec in self if rec._origin.id]
+        adjuntos = {a.res_id: a for a in self.env['ir.attachment'].sudo().search([
+            ('res_model', '=', self._name), ('res_id', 'in', ids), ('res_field', '=', campo)])} if ids else {}
+        for rec in self:
+            adjunto = adjuntos.get(rec._origin.id)
+            tipo, valor = False, False
+            if adjunto:
+                mime = adjunto.mimetype or ''
+                nombre = (rec[campo + '_nombre'] or '').lower()
+                if mime == 'application/pdf':
+                    tipo = 'pdf'
+                elif mime in self.MIMETYPES_IMAGEN_PREVISUALIZABLE:
+                    tipo = 'imagen'
+                elif 'word' in mime or nombre.endswith(('.doc', '.docx')):
+                    tipo = 'word'
+                else:
+                    tipo = 'otro'
+                if tipo in ('pdf', 'imagen'):
+                    valor = human_size(adjunto.file_size) if bin_size else adjunto.datas
+            rec.archivo_filtro_licencia_tipo = tipo
+            rec.archivo_filtro_licencia_pdf = valor if tipo == 'pdf' else False
+            rec.archivo_filtro_licencia_imagen = valor if tipo == 'imagen' else False
+
+    def documentos_adicionales_reporte(self):
+        """Documentos adicionales cargados, para el PDF: las imágenes se insertan; PDF / Word se listan."""
+        self.ensure_one()
+        # wkhtmltopdf no muestra HEIC: se lista como anexo.
+        imagenes = self.MIMETYPES_IMAGEN_PREVISUALIZABLE
+        estados = dict(self._fields['estado_archivo_no_adeudo']._description_selection(self.env))
+        res = []
+        for campo in self.DOCUMENTOS_ADICIONALES:
+            info = self.documento_adicional_info(campo)
+            if info['present']:
+                res.append(dict(info, imagen=info['mimetype'] in imagenes,
+                                estado_label=estados.get(info['state'], info['state'] or '')))
+        return res
+
+    @api.constrains(*[c for n in DOCUMENTOS_ADICIONALES for c in (n, n + '_nombre')])
+    def _check_documentos_adicionales(self):
+        for rec in self:
+            for campo, etiqueta in self.DOCUMENTOS_ADICIONALES.items():
+                datos = rec.with_context(bin_size=False)[campo]
+                if not datos:
+                    continue
+                cabecera = base64.b64decode(datos[:24])
+                if not self._formato_documento_adicional(cabecera):
+                    raise ValidationError('%s: el archivo debe ser PDF, Word (.doc / .docx) o una imagen '
+                                          '(JPG, PNG, WEBP, GIF o HEIC).' % etiqueta)
+                nombre = (rec[campo + '_nombre'] or '').lower()
+                # Un .docx es un ZIP: la extensión evita aceptar otros comprimidos.
+                if cabecera.startswith(b'PK') and nombre and not nombre.endswith('.docx'):
+                    raise ValidationError('%s: el archivo comprimido no es un documento Word (.docx).' % etiqueta)
+
+    def _marcar_documentos_adicionales(self, vals):
+        """Un archivo nuevo vuelve a revisión; al quitarlo se limpian su nombre y su revisión."""
+        campos = [c for c in self.DOCUMENTOS_ADICIONALES if c in vals]
+        if not campos:
+            return vals
+        vals = dict(vals)
+        for campo in campos:
+            if vals[campo]:
+                vals.setdefault('estado_' + campo, 'aceptado')
+                vals.setdefault('obs_' + campo, False)
+            else:
+                vals.update({campo + '_nombre': False, 'estado_' + campo: 'aceptado', 'obs_' + campo: False})
+        return vals
+
+    # ======================
     # EXPEDIENTE EN UN SOLO ARCHIVO
     # ======================
     # Alternativa a cargar cada foto: un PDF o Word con todo el expediente.
@@ -457,10 +623,11 @@ class AdtExpediente(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        return super().create([self._marcar_archivo_consolidado(v) for v in vals_list])
+        return super().create([self._marcar_documentos_adicionales(self._marcar_archivo_consolidado(v))
+                               for v in vals_list])
 
     def write(self, vals):
-        return super().write(self._marcar_archivo_consolidado(vals))
+        return super().write(self._marcar_documentos_adicionales(self._marcar_archivo_consolidado(vals)))
 
     # ======================
     # PUSH NOTIFICATIONS

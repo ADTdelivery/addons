@@ -23,6 +23,10 @@ CAMPOS_PASAPORTE = (
 )
 ERROR_PASAPORTE = 'El pasaporte ya no se registra; los clientes extranjeros deben usar Carné de Extranjería.'
 
+# Documentos adicionales opcionales (PDF, Word o imagen): ver adt.expediente.DOCUMENTOS_ADICIONALES.
+DOCUMENTOS_ADICIONALES = ('archivo_filtro_licencia', 'archivo_no_adeudo')
+MAX_DOCUMENTO_ADICIONAL_MB = 15
+
 PLATE_RE = re.compile(r'^[A-Z0-9]{2,4}-?[A-Z0-9]{2,4}$', re.IGNORECASE)
 
 WORKSHOP_STATE_LABELS = {
@@ -354,6 +358,61 @@ class AdtExpedientesMobileAPI(http.Controller):
         except Exception:
             pass
         return default
+
+    @staticmethod
+    def _limpiar_base64(datos):
+        """Quita el prefijo data URI (data:...;base64,) si la app lo envía."""
+        if isinstance(datos, bytes):
+            datos = datos.decode('ascii', 'ignore')
+        datos = (datos or '').strip()
+        if datos.startswith('data:') and ',' in datos[:200]:
+            datos = datos.split(',', 1)[1]
+        return datos
+
+    @staticmethod
+    def _check_documento_adicional(field_name, data_b64):
+        """Error (dict) si el documento adicional no es base64 válido o supera el tamaño; si no, None.
+        El formato (PDF / Word / imagen) lo valida el modelo por el contenido."""
+        try:
+            crudo = base64.b64decode(data_b64, validate=True)
+        except Exception:
+            return {'success': False, 'error': '%s: invalid base64 content' % field_name}
+        if len(crudo) > MAX_DOCUMENTO_ADICIONAL_MB * 1024 * 1024:
+            return {'success': False, 'error': '%s: file exceeds %s MB' % (field_name, MAX_DOCUMENTO_ADICIONAL_MB)}
+        return None
+
+    def _preparar_documentos_adicionales(self, vals, skip_empty=True):
+        """Normaliza los documentos adicionales dentro de vals (create / update). Devuelve error o None.
+        skip_empty: un valor vacío ('' / None) no cambia nada; False explícito quita el archivo."""
+        for campo in DOCUMENTOS_ADICIONALES:
+            if campo not in vals:
+                continue
+            valor = vals[campo]
+            if valor is False and not skip_empty:
+                continue
+            if not valor:
+                vals.pop(campo)
+                vals.pop(campo + '_nombre', None)
+                continue
+            vals[campo] = self._limpiar_base64(valor)
+            error = self._check_documento_adicional(campo, vals[campo])
+            if error:
+                return error
+        return None
+
+    def _write_binary(self, rec, field_name, data_b64, file_name=None):
+        """Escribe un binario del expediente; si el modelo guarda el nombre (<campo>_nombre), también.
+        Devuelve un dict de error o None si todo fue bien."""
+        data_b64 = self._limpiar_base64(data_b64)
+        if field_name in DOCUMENTOS_ADICIONALES:
+            error = self._check_documento_adicional(field_name, data_b64)
+            if error:
+                return error
+        vals = {field_name: data_b64}
+        if field_name + '_nombre' in rec._fields:
+            vals[field_name + '_nombre'] = (file_name or '').strip()[:200] or False
+        rec.write(vals)
+        return None
 
     @http.route('/adt_expedientes/mobile/partner/find_by_dni', type='json', auth='none', methods=['POST'], csrf=False)
     @json_safe()
@@ -744,6 +803,8 @@ class AdtExpedientesMobileAPI(http.Controller):
                 # Build vals from common expediente fields
                 candidate_keys = ['cliente_id', 'vehiculo', 'fecha', 'direccion_cliente', 'placa', 'chasis',
                                   'beneficiario_celular', 'beneficiario_parentesco']
+                # Documentos adicionales opcionales (base64) y su nombre de archivo.
+                candidate_keys += [c + s for c in DOCUMENTOS_ADICIONALES for s in ('', '_nombre')]
                 vals = {}
                 for k in candidate_keys:
                     if k in payload and payload.get(k) is not None:
@@ -770,6 +831,10 @@ class AdtExpedientesMobileAPI(http.Controller):
         #    return err
 
         vals = {k: v for k, v in vals.items() if k not in CAMPOS_PASAPORTE}
+        # Documentos adicionales (opcionales): sin archivo no se envía nada; data URI -> base64.
+        error = self._preparar_documentos_adicionales(vals)
+        if error:
+            return error
 
         Exp = request.env['adt.expediente'].sudo()
         try:
@@ -820,6 +885,13 @@ class AdtExpedientesMobileAPI(http.Controller):
                     if v is None or (isinstance(v, str) and v.strip() == ''):
                         # skip updating this binary field
                         write_vals.pop(key, None)
+                        if key in DOCUMENTOS_ADICIONALES:
+                            write_vals.pop(key + '_nombre', None)
+
+            # Documentos adicionales: false quita el archivo; un archivo nuevo se valida (base64 / tamaño).
+            error = self._preparar_documentos_adicionales(write_vals, skip_empty=False)
+            if error:
+                return error
 
             Exp.write(write_vals)
             return {'success': True, 'data': {'id': Exp.id}}
@@ -852,6 +924,8 @@ class AdtExpedientesMobileAPI(http.Controller):
             'cliente_occupation_code': rec.cliente_occupation_code,
             'vehiculo': rec.vehiculo,
             'state': rec.state,
+            # Opcionales (PDF, Word o imagen): no cuentan para el progreso.
+            'documentos_adicionales': self._documentos_adicionales_data(rec),
         }
         return {'success': True, 'data': data}
 
@@ -891,9 +965,13 @@ class AdtExpedientesMobileAPI(http.Controller):
         if not field or field.type not in ('binary',):
             return {'success': False, 'error': 'invalid field_name'}
         try:
-            # the app should send raw base64 string
-            # optionally we can validate image size/type
-            rec.write({field_name: image_base64})
+            # the app should send raw base64 string (a data URI prefix is also accepted).
+            # file_name: nombre original, se guarda en <campo>_nombre cuando el campo lo tiene
+            # (documentos adicionales y expediente en un solo archivo).
+            file_name = self._get_param('file_name', None, kwargs) or self._get_param('filename', None, kwargs)
+            error = self._write_binary(rec, field_name, image_base64, file_name)
+            if error:
+                return error
             return {'success': True, 'data': {'id': rec.id, 'field': field_name}}
         except Exception as e:
             return {'success': False, 'error': str(e)}
@@ -1070,6 +1148,7 @@ class AdtExpedientesMobileAPI(http.Controller):
         expediente_id = expediente_id or kwargs.get('expediente_id')
         field_name = field_name or kwargs.get('field_name')
         image_base64 = image_base64 or kwargs.get('image_base64')
+        file_name = kwargs.get('file_name') or kwargs.get('filename')
 
         # If no base64 provided, check multipart files (backwards compat)
         if not image_base64:
@@ -1081,6 +1160,7 @@ class AdtExpedientesMobileAPI(http.Controller):
                 try:
                     data = file_storage.read()
                     image_base64 = base64.b64encode(data).decode('utf-8')
+                    file_name = file_name or file_storage.filename
                 except Exception as e:
                     return {'success': False, 'error': 'failed reading uploaded file: %s' % str(e)}
 
@@ -1096,10 +1176,120 @@ class AdtExpedientesMobileAPI(http.Controller):
         if not field or field.type not in ('binary',):
             return {'success': False, 'error': 'invalid field_name'}
         try:
-            rec.write({field_name: image_base64})
+            error = self._write_binary(rec, field_name, image_base64, file_name)
+            if error:
+                return error
             return {'success': True, 'data': {'id': rec.id, 'field': field_name}}
         except Exception as e:
             return {'success': False, 'error': str(e)}
+
+    # -----------------------------
+    # Documentos adicionales opcionales: filtro de licencia y carta de no adeudo
+    # -----------------------------
+    def _documentos_adicionales_data(self, rec):
+        """{filtro_licencia: {...}, no_adeudo: {...}} con presencia, nombre, mimetype y revisión."""
+        return {campo.replace('archivo_', '', 1): rec.documento_adicional_info(campo)
+                for campo in DOCUMENTOS_ADICIONALES if campo in rec._fields}
+
+    @http.route('/adt_expedientes/mobile/expediente/upload_document', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
+    def expediente_upload_document(self, expediente_id=None, field_name=None, file_base64=None, file_name=None, **kwargs):
+        """Sube (o quita) un documento adicional opcional del expediente: PDF, Word o imagen.
+
+        Request:
+            {"expediente_id": 34,
+             "field_name": "archivo_filtro_licencia" | "archivo_no_adeudo",
+             "file_base64": "<base64>",          # también acepta data URI; null/false = quitar el archivo
+             "file_name": "filtro_licencia.pdf"}  # recomendado: se muestra al descargar
+        Response: {success, data: {id, field, documento: {present, nombre, mimetype, size, state, obs}}}
+        """
+        # 🔒 VALIDACIÓN DE AUTENTICACIÓN
+        user, err = self._ensure_auth()
+        if err:
+            return err
+
+        expediente_id = self._get_param('expediente_id', expediente_id, kwargs)
+        field_name = self._get_param('field_name', field_name, kwargs)
+        file_base64 = self._get_param('file_base64', file_base64, kwargs) or self._get_param('image_base64', None, kwargs)
+        file_name = self._get_param('file_name', file_name, kwargs) or self._get_param('filename', None, kwargs)
+
+        if not expediente_id or not field_name:
+            return {'success': False, 'error': 'expediente_id and field_name required'}
+        if field_name not in DOCUMENTOS_ADICIONALES:
+            return {'success': False, 'error': 'invalid field_name; allowed: %s' % ', '.join(DOCUMENTOS_ADICIONALES)}
+        try:
+            rec = request.env['adt.expediente'].sudo().browse(int(expediente_id))
+        except (TypeError, ValueError):
+            return {'success': False, 'error': 'invalid expediente_id'}
+        if not rec.exists() or field_name not in rec._fields:
+            return {'success': False, 'error': 'expediente not found'}
+        try:
+            if file_base64:
+                error = self._write_binary(rec, field_name, file_base64, file_name)
+                if error:
+                    return error
+            else:
+                # Sin archivo: se quita el documento (el modelo limpia nombre y revisión).
+                rec.write({field_name: False})
+            return {'success': True, 'data': {'id': rec.id, 'field': field_name,
+                                              'documento': rec.documento_adicional_info(field_name)}}
+        except Exception as e:
+            return {'success': False, 'error': str(e)}
+
+    @http.route('/adt_expedientes/mobile/expediente/download_document', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
+    def expediente_download_document(self, expediente_id=None, field_name=None, **kwargs):
+        """Devuelve un archivo del expediente en base64 para que la app lo muestre, abra o guarde.
+        Acepta los documentos adicionales (archivo_filtro_licencia, archivo_no_adeudo) y
+        las fotos del expediente (cualquier campo binario foto_*, p.ej. foto_dni_frente).
+        Request: {"expediente_id": 34, "field_name": "archivo_no_adeudo"}
+        Response: {success, data: {field, nombre, mimetype, size, ..., content_base64}}
+        """
+        # 🔒 VALIDACIÓN DE AUTENTICACIÓN
+        user, err = self._ensure_auth()
+        if err:
+            return err
+
+        expediente_id = self._get_param('expediente_id', expediente_id, kwargs)
+        field_name = self._get_param('field_name', field_name, kwargs)
+        es_foto = isinstance(field_name, str) and field_name.startswith('foto_')
+        if not expediente_id or (field_name not in DOCUMENTOS_ADICIONALES and not es_foto):
+            return {'success': False, 'error': 'expediente_id and a valid field_name required (%s o foto_*)'
+                    % ', '.join(DOCUMENTOS_ADICIONALES)}
+        try:
+            rec = request.env['adt.expediente'].sudo().browse(int(expediente_id))
+        except (TypeError, ValueError):
+            return {'success': False, 'error': 'invalid expediente_id'}
+        if not rec.exists():
+            return {'success': False, 'error': 'expediente not found'}
+        if es_foto:
+            campo = rec._fields.get(field_name)
+            if not campo or campo.type != 'binary':
+                return {'success': False, 'error': 'invalid field_name'}
+            # Solo lectura: incluye las fotos históricas de pasaporte.
+            adjunto = request.env['ir.attachment'].sudo().search([
+                ('res_model', '=', rec._name), ('res_id', '=', rec.id), ('res_field', '=', field_name)], limit=1)
+            datos = rec.with_context(bin_size=False)[field_name]
+            if not datos:
+                return {'success': False, 'error': 'document not uploaded'}
+            if isinstance(datos, bytes):
+                datos = datos.decode('ascii')
+            return {'success': True, 'data': {
+                'field': field_name,
+                'label': campo.string or field_name,
+                'present': True,
+                'nombre': (adjunto.name if adjunto else None) or field_name,
+                'mimetype': (adjunto.mimetype if adjunto else None) or 'image/jpeg',
+                'size': (adjunto.file_size if adjunto else 0) or 0,
+                'content_base64': datos,
+            }}
+        info = rec.documento_adicional_info(field_name)
+        if not info['present']:
+            return {'success': False, 'error': 'document not uploaded'}
+        datos = rec.with_context(bin_size=False)[field_name]
+        if isinstance(datos, bytes):
+            datos = datos.decode('ascii')
+        return {'success': True, 'data': dict(info, content_base64=datos)}
 
     @http.route('/adt_expedientes/mobile/expedientes/by_asesora', type='json', auth='none', methods=['POST'], csrf=False)
     @json_safe(models=('adt.expediente',))
@@ -1152,6 +1342,9 @@ class AdtExpedientesMobileAPI(http.Controller):
             # serialize expediente fields: include readable values and flags for binaries
             for fname, field in r._fields.items():
                 ftype = field.type
+                # Binarios calculados (vistas previas del formulario): leerlos cargaría el archivo entero.
+                if ftype == 'binary' and field.compute and not field.store:
+                    continue
                 try:
                     val = getattr(r, fname)
                 except Exception:
@@ -1252,6 +1445,8 @@ class AdtExpedientesMobileAPI(http.Controller):
                     missing.append('foto_contrato_alquiler_or_propietario_contacto')
 
             exp['missing'] = missing
+            # Opcionales (PDF, Word o imagen): no entran en missing.
+            exp['documentos_adicionales'] = self._documentos_adicionales_data(r)
 
             data.append(exp)
 
@@ -1880,6 +2075,8 @@ class AdtExpedientesMobileAPI(http.Controller):
                 'vivienda': vivienda,
                 'referencias': referencias,
                 'beneficiario': beneficiario,
+                # Opcionales (PDF, Word o imagen): no se incluyen en required/completed del progreso.
+                'documentos_adicionales': self._documentos_adicionales_data(r),
                 'progress': progress
             })
 

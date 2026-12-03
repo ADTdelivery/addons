@@ -304,6 +304,30 @@
                             </t>
                         </t>
 
+                        <!-- Documentos adicionales opcionales: imágenes insertadas; PDF / Word se listan como anexos. -->
+                        <t t-set="adicionales" t-value="doc.documentos_adicionales_reporte()"/>
+                        <t t-if="adicionales">
+                            <h3>Documentos adicionales</h3>
+                            <table class="table table-sm" style="width:100%; border-collapse:collapse;">
+                                <tbody>
+                                    <tr t-foreach="adicionales" t-as="adicional">
+                                        <td><strong t-esc="adicional['label']"/></td>
+                                        <td><span t-esc="adicional['nombre'] or ''"/></td>
+                                        <td><span t-esc="adicional['estado_label']"/></td>
+                                        <td><t t-if="not adicional['imagen']">Anexo: descargar desde el expediente</t></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <t t-foreach="adicionales" t-as="adicional">
+                                <t t-if="adicional['imagen']">
+                                    <div class="image-block">
+                                        <h4 t-esc="adicional['label']"/>
+                                        <img t-att-src="doc.get_data_uri(adicional['field'])" style="width:100%; height:240mm; object-fit:contain; display:block;"/>
+                                    </div>
+                                </t>
+                            </t>
+                        </t>
+
                     </div>
                 </t>
             </t>

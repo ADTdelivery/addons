@@ -22,6 +22,9 @@ ADJUNTOS_PERMITIDOS = {
     ('adt.captura.record', 'evidencia_entrega'),
     ('adt.captura.appeal', 'appeal_evidence'),
     ('res.partner', 'image_dni'),
+    # Documentos adicionales opcionales del expediente (PDF, Word o imagen).
+    ('adt.expediente', 'archivo_filtro_licencia'),
+    ('adt.expediente', 'archivo_no_adeudo'),
 }
 GPS_HORAS_SIN_SENAL = 24
 # Las cuotas que crea el refinanciamiento se llaman "Cuota R. - N" (adt.registrar.refinanciamiento).
