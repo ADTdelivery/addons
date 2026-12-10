@@ -33,7 +33,7 @@ from urllib.parse import quote_plus
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timezone
 
-from odoo import http, fields as odoo_fields
+from odoo import http, SUPERUSER_ID, fields as odoo_fields
 from odoo.http import request, Response
 
 _logger = logging.getLogger(__name__)
@@ -200,11 +200,20 @@ def _parse_fecha_nacimiento(value):
     return fecha, None
 
 
+def _ensure_request_user():
+    """Las rutas son auth='none' y la app de clientes no tiene usuario de Odoo: sin un usuario
+    en request.env, el chatter (mail.thread) falla al hacer commit con
+    "Expected singleton: res.users()". Se usa el usuario del sistema."""
+    if not request.uid:
+        request.uid = SUPERUSER_ID
+
+
 def _get_token_record(auth_header):
     """
     Validates the Authorization: Bearer <token> header.
     Returns (token_record, error_response | None)
     """
+    _ensure_request_user()
     if not auth_header or not auth_header.startswith('Bearer '):
         return None, _error(401, 'TOKEN_MISSING', 'Token ausente en el header Authorization.')
 
@@ -1121,6 +1130,7 @@ class MobileAPIController(http.Controller):
         cors='*',
     )
     def register_payment(self, **kwargs):
+        _ensure_request_user()
         try:
             raw_body = request.httprequest.data
             body = json.loads(raw_body) if raw_body else {}
@@ -1987,6 +1997,7 @@ class MobileAPIController(http.Controller):
         Por seguridad, NO se distingue "placa no encontrada" de "password incorrecta": ambos
         casos devuelven 401 INVALID_CREDENTIALS (mismo código que usa login-email).
         """
+        _ensure_request_user()
         try:
             # request.jsonrequest holds the full parsed JSON body dict
             body = request.jsonrequest if hasattr(request, 'jsonrequest') and request.jsonrequest else {}
@@ -2073,6 +2084,7 @@ class MobileAPIController(http.Controller):
         Mismo código 401 INVALID_CREDENTIALS para "correo no existe" y "password incorrecta"
         en cualquiera de las dos fuentes (no revelar si un correo está registrado).
         """
+        _ensure_request_user()
         try:
             raw_body = request.httprequest.data
             body = json.loads(raw_body) if raw_body else {}
@@ -2182,6 +2194,7 @@ class MobileAPIController(http.Controller):
         registrarse. El único freno posible del lado de Odoo es revocar/eliminar la
         solicitud (ver adt.solicitud.cliente.action_revocar_acceso), nunca la aprobación.
         """
+        _ensure_request_user()
         try:
             raw_body = request.httprequest.data
             body = json.loads(raw_body) if raw_body else {}
@@ -2584,6 +2597,7 @@ class MobileAPIController(http.Controller):
         cors='*',
     )
     def upload_voucher(self, **kwargs):
+        _ensure_request_user()
         try:
             # Parsear body JSON manualmente
             body = request.httprequest.data
@@ -2652,6 +2666,7 @@ class MobileAPIController(http.Controller):
         """
         Handles the creation or update of vehicle maintenance records and lines.
         """
+        _ensure_request_user()
         try:
             body = request.jsonrequest if hasattr(request, 'jsonrequest') and request.jsonrequest else {}
 

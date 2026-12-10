@@ -135,6 +135,9 @@ class AdtExpedientesMobileAPI(http.Controller):
                     'message': 'Tu cuenta ha sido desactivada. Contacta al administrador.'
                 })
 
+            # Las rutas son auth='none': sin esto request.env queda sin usuario y el chatter
+            # (mail.thread) falla al hacer commit con "Expected singleton: res.users()".
+            request.uid = token_rec.user_id.id
             return (token_rec.user_id.sudo(), token_rec, None)
 
         # 2. Sin token = sin autenticación (NO hay fallback a sesión)

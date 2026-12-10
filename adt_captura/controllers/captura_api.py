@@ -1405,6 +1405,9 @@ class CapturaAPI(http.Controller):
         user = request.env['res.users'].sudo().browse(registrado_por_int)
         if not user.exists():
             _err('El usuario con id %s no existe en el sistema.' % registrado_por_int, 404)
+        # Ruta auth='none': sin usuario en request.env el chatter falla con
+        # "Expected singleton: res.users()". El registro queda a nombre del capturador.
+        request.uid = registrado_por_int
 
         # ── Validate moto_recogida / motivo_no_recogida ───────────────────────
         if moto_recogida is True or moto_recogida == 1:
@@ -1592,6 +1595,10 @@ class CapturaAPI(http.Controller):
             return EXT_MIME_MAP.get(ext)  # None if unknown extension
 
         try:
+            # Ruta auth='none': el chatter necesita un usuario en request.env (ver create_captura_record).
+            # Mismo usuario que usa el hilo que guarda las evidencias (más abajo).
+            if not request.uid:
+                request.uid = request.env.ref('base.user_admin').id
             # Verify the capture record exists
             captura = request.env['adt.captura.record'].sudo().browse(captura_id)
             if not captura.exists():
