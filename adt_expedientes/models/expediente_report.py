@@ -145,6 +145,17 @@ class ReportAdtExpedientePdf(models.AbstractModel):
             return {'num': num, 'titulo': titulo, 'items': list(items), 'imagenes': imagenes,
                     'referencias': referencias, 'nota': nota}
 
+        # Solo el documento de identidad del cliente: DNI (peruano) o CE (extranjero). Fotos
+        # cargadas en el otro tipo por error no se imprimen. El pasaporte (histórico) solo
+        # acompaña a un extranjero; si no se sabe el tipo, se muestra lo que haya.
+        fotos_dni = [('foto_dni_frente', 'DNI - Anverso'), ('foto_dni_reverso', 'DNI - Reverso')]
+        fotos_ce = [('foto_ce_frente', 'Carnet de Extranjería - Anverso'),
+                    ('foto_ce_reverso', 'Carnet de Extranjería - Reverso'),
+                    ('foto_pasaporte_frente', 'Pasaporte - Anverso'),
+                    ('foto_pasaporte_reverso', 'Pasaporte - Reverso')]
+        fotos_identidad = {'dni': fotos_dni, 'ce': fotos_ce}.get(doc.tipo_documento_identidad(),
+                                                                 fotos_dni + fotos_ce)
+
         moto = doc.cliente_occupation_code == 'mototaxista'
         imgs_moto = [('foto_moto', 'Foto en la moto'), ('foto_soat', 'SOAT'),
                      ('foto_tarjeta_propiedad_frente', 'Tarjeta de propiedad - Frente'),
@@ -189,12 +200,7 @@ class ReportAdtExpedientePdf(models.AbstractModel):
                 ('Dirección', direccion),
             ]),
             sec('', 'Vehículo', [('Vehículo', _sel(doc, 'vehiculo'))]),
-            sec('1', 'Documento de identidad', imagenes=[
-                ('foto_dni_frente', 'DNI - Anverso'), ('foto_dni_reverso', 'DNI - Reverso'),
-                ('foto_ce_frente', 'Carnet de Extranjería - Anverso'),
-                ('foto_ce_reverso', 'Carnet de Extranjería - Reverso'),
-                ('foto_pasaporte_frente', 'Pasaporte - Anverso'), ('foto_pasaporte_reverso', 'Pasaporte - Reverso'),
-            ]),
+            sec('1', 'Documento de identidad', imagenes=fotos_identidad),
             sec('2', 'Licencia', imagenes=[('foto_licencia', 'Licencia')]),
             sec('3', 'Recibo de luz o agua (últimos 2 meses)', imagenes=[('foto_recibo', 'Recibo de luz o agua')]),
             sec('4', 'Sentinel - Score / Deudas', imagenes=[

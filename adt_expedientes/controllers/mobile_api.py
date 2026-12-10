@@ -413,10 +413,25 @@ class AdtExpedientesMobileAPI(http.Controller):
                 return error
         return None
 
+    @staticmethod
+    def _check_fotos_identidad(rec, vals):
+        """Error (dict) si vals trae una foto de identidad que no corresponde al cliente
+        (DNI para extranjeros, CE para peruanos, o cualquiera sin documento ni nacionalidad)."""
+        for campo, valor in vals.items():
+            if not valor:  # vaciar un campo siempre se permite
+                continue
+            mensaje = rec.error_foto_identidad(campo)
+            if mensaje:
+                return {'success': False, 'error': mensaje, 'code': 'DOCUMENTO_IDENTIDAD_NO_CORRESPONDE'}
+        return None
+
     def _write_binary(self, rec, field_name, data_b64, file_name=None):
         """Escribe un binario del expediente; si el modelo guarda el nombre (<campo>_nombre), también.
         Devuelve un dict de error o None si todo fue bien."""
         data_b64 = self._limpiar_base64(data_b64)
+        error = self._check_fotos_identidad(rec, {field_name: data_b64})
+        if error:
+            return error
         if field_name in DOCUMENTOS_ADICIONALES:
             error = self._check_documento_adicional(field_name, data_b64)
             if error:
@@ -858,6 +873,9 @@ class AdtExpedientesMobileAPI(http.Controller):
             return error
 
         Exp = request.env['adt.expediente'].sudo()
+        error = self._check_fotos_identidad(Exp.new({'cliente_id': vals['cliente_id']}), vals)
+        if error:
+            return error
         # Un cliente con expediente en curso de otra asesora no puede abrir otro (también lo
         # valida create(); aquí se responde con un código que la app reconoce).
         otro = Exp.adt_en_curso_de_otra_asesora(vals.get('cliente_id'), vals.get('asesora_id') or user.id)
@@ -917,6 +935,12 @@ class AdtExpedientesMobileAPI(http.Controller):
 
             # Documentos adicionales: false quita el archivo; un archivo nuevo se valida (base64 / tamaño).
             error = self._preparar_documentos_adicionales(write_vals, skip_empty=False)
+            if error:
+                return error
+            destino = Exp
+            if write_vals.get('cliente_id'):
+                destino = Exp.new({'cliente_id': write_vals['cliente_id']})
+            error = self._check_fotos_identidad(destino, write_vals)
             if error:
                 return error
 
@@ -1116,17 +1140,19 @@ class AdtExpedientesMobileAPI(http.Controller):
 
         # Build a checklist of required fields and which are missing
         missing = []
-        nat = getattr(rec.cliente_id, 'nationality', False)
-        # nationality-specific
-        if nat == 'peruana':
+        # documento de identidad según el tipo del cliente (DNI o CE)
+        tipo = rec.tipo_documento_identidad()
+        if tipo == 'dni':
             if not rec.foto_dni_frente:
                 missing.append('foto_dni_frente')
             if not rec.foto_dni_reverso:
                 missing.append('foto_dni_reverso')
-        elif nat and nat != 'peruana':
+        elif tipo == 'ce':
             # require CE (front + back)
             if not (rec.foto_ce_frente and rec.foto_ce_reverso):
                 missing.append('foto_ce')
+        else:
+            missing.append('nationality')
 
         # common documents
         for f in ['foto_licencia', 'foto_recibo', 'foto_sentinel_1']:
@@ -1440,15 +1466,17 @@ class AdtExpedientesMobileAPI(http.Controller):
 
             # compute missing documents checklist similar to expediente_progress
             missing = []
-            nat = cliente and getattr(cliente, 'nationality', False) or False
-            if nat == 'peruana':
+            tipo = r.tipo_documento_identidad()
+            if tipo == 'dni':
                 if not getattr(r, 'foto_dni_frente'):
                     missing.append('foto_dni_frente')
                 if not getattr(r, 'foto_dni_reverso'):
                     missing.append('foto_dni_reverso')
-            elif nat and nat != 'peruana':
+            elif tipo == 'ce':
                 if not (getattr(r, 'foto_ce_frente') and getattr(r, 'foto_ce_reverso')):
                     missing.append('foto_ce')
+            else:
+                missing.append('nationality')
 
             # common documents
             for f in ['foto_licencia', 'foto_recibo', 'foto_sentinel_1']:
@@ -1927,17 +1955,19 @@ class AdtExpedientesMobileAPI(http.Controller):
             required = []
             completed = []
             cliente = r.cliente_id
-            nat = getattr(cliente, 'nationality', False) if cliente else False
-            # identity docs
-            if nat == 'peruana':
+            # identity docs: DNI (peruano) o CE (extranjero; el pasaporte ya no se acepta).
+            # Sin documento ni nacionalidad no se sabe cuál pedir: falta la nacionalidad.
+            tipo = r.tipo_documento_identidad()
+            if tipo == 'dni':
                 required += ['foto_dni_frente', 'foto_dni_reverso']
                 if getattr(r, 'foto_dni_frente') and getattr(r, 'foto_dni_reverso') and getattr(r, 'estado_foto_dni') == 'aceptado':
                     completed += ['foto_dni_frente', 'foto_dni_reverso']
-            else:
-                # foreign: CE (el pasaporte ya no se acepta)
+            elif tipo == 'ce':
                 required += ['foto_ce_frente', 'foto_ce_reverso']
                 if getattr(r, 'foto_ce_frente') and getattr(r, 'foto_ce_reverso') and getattr(r, 'estado_foto_ce') == 'aceptado':
                     completed += ['foto_ce_frente', 'foto_ce_reverso']
+            else:
+                required.append('nationality')
 
             # general docs always apply
             general = ['foto_licencia', 'foto_recibo', 'foto_sentinel_1']
@@ -1999,7 +2029,11 @@ class AdtExpedientesMobileAPI(http.Controller):
 
             # Build sections
             identity = {}
-            if nat_code == 'peruana':
+            tipo_doc = r.tipo_documento_identidad()
+            if not tipo_doc:
+                # Sin documento ni nacionalidad: la app no debe pedir DNI ni CE todavía.
+                identity['pendiente'] = 'Registra el número de documento o la nacionalidad del cliente.'
+            elif tipo_doc == 'dni':
                 identity['dni_frente'] = doc_field(r, 'foto_dni_frente', 'estado_foto_dni', 'obs_foto_dni')
                 identity['dni_reverso'] = doc_field(r, 'foto_dni_reverso', 'estado_foto_dni', 'obs_foto_dni')
             else:

@@ -27,6 +27,14 @@ VINCULOS_REFERENCIA = [
     ('otro', 'Otro'),
 ]
 
+# Fotos del documento de identidad según su tipo. Un expediente solo usa las del tipo del
+# cliente: DNI para peruanos, Carnet de Extranjería (CE) para extranjeros.
+FOTOS_IDENTIDAD = {
+    'dni': ('foto_dni_frente', 'foto_dni_reverso'),
+    'ce': ('foto_ce_frente', 'foto_ce_reverso'),
+}
+NOMBRE_DOC_IDENTIDAD = {'dni': 'DNI', 'ce': 'Carnet de Extranjería'}
+
 
 class AdtExpediente(models.Model):
     _name = 'adt.expediente'
@@ -80,6 +88,39 @@ class AdtExpediente(models.Model):
 
     # Raw nationality code from partner (use this in attrs checks)
     cliente_nationality_code = fields.Char(string='Nacionalidad (code)', compute='_compute_cliente_nationality_code', store=False, readonly=True)
+
+    def tipo_documento_identidad(self):
+        """'dni', 'ce' o False: el documento de identidad que corresponde al cliente.
+
+        Manda el número de documento (8 dígitos -> DNI, 9 a 12 -> CE); si no hay número, la
+        nacionalidad. Sin ninguno de los dos no se sabe: False (nunca se asume extranjero).
+        """
+        self.ensure_one()
+        cliente = self.cliente_id
+        if not cliente:
+            return False
+        tipo = cliente.adt_doc_tipo if 'adt_doc_tipo' in cliente._fields else False
+        if tipo in FOTOS_IDENTIDAD:
+            return tipo
+        nacionalidad = cliente.nationality if 'nationality' in cliente._fields else False
+        if not nacionalidad:
+            return False
+        return 'dni' if nacionalidad == 'peruana' else 'ce'
+
+    def error_foto_identidad(self, campo):
+        """Mensaje de error si `campo` es una foto de identidad que no corresponde al cliente; si no, None."""
+        self.ensure_one()
+        otro = next((t for t, campos in FOTOS_IDENTIDAD.items() if campo in campos), None)
+        if not otro:
+            return None
+        tipo = self.tipo_documento_identidad()
+        if not tipo:
+            return ('Antes de subir el documento de identidad, registra el número de documento '
+                    'o la nacionalidad del cliente.')
+        if tipo != otro:
+            return 'Este cliente se identifica con %s: no se puede subir %s.' % (
+                NOMBRE_DOC_IDENTIDAD[tipo], NOMBRE_DOC_IDENTIDAD[otro])
+        return None
 
     @api.depends('cliente_id')
     def _compute_cliente_nationality_code(self):
