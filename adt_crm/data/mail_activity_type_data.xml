@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="actividad_llamar" model="mail.activity.type">
+        <field name="name">Llamar al prospecto</field>
+        <field name="icon">fa-phone</field>
+        <field name="category">phonecall</field>
+        <field name="res_model">crm.lead</field>
+        <field name="delay_count">0</field>
+        <field name="sequence">40</field>
+    </record>
+    <record id="actividad_enviar_simulacion" model="mail.activity.type">
+        <field name="name">Enviar simulación</field>
+        <field name="icon">fa-calculator</field>
+        <field name="res_model">crm.lead</field>
+        <field name="delay_count">0</field>
+        <field name="sequence">41</field>
+    </record>
+    <record id="actividad_pedir_documentos" model="mail.activity.type">
+        <field name="name">Pedir documentos</field>
+        <field name="icon">fa-file-text-o</field>
+        <field name="res_model">crm.lead</field>
+        <field name="delay_count">1</field>
+        <field name="sequence">42</field>
+    </record>
+    <record id="actividad_visita" model="mail.activity.type">
+        <field name="name">Visita</field>
+        <field name="icon">fa-map-marker</field>
+        <field name="category">meeting</field>
+        <field name="res_model">crm.lead</field>
+        <field name="delay_count">1</field>
+        <field name="sequence">43</field>
+    </record>
+    <record id="actividad_responder" model="mail.activity.type">
+        <field name="name">Responder WhatsApp</field>
+        <field name="icon">fa-whatsapp</field>
+        <field name="res_model">crm.lead</field>
+        <field name="delay_count">0</field>
+        <field name="sequence">44</field>
+    </record>
+    <record id="actividad_revisar" model="mail.activity.type">
+        <field name="name">Revisar oportunidad estancada</field>
+        <field name="icon">fa-hourglass-half</field>
+        <field name="res_model">crm.lead</field>
+        <field name="delay_count">0</field>
+        <field name="sequence">45</field>
+    </record>
+</odoo>

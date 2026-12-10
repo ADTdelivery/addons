@@ -1,6 +1,6 @@
 {
     'name': 'ADT Expedientes',
-    'version': '15.0.4.3.0',
+    'version': '15.0.4.4.0',
     'category': 'Operations/Security',
     'summary': 'Gestión de expedientes con sistema de seguridad móvil y notificaciones push',
     'description': '''
@@ -29,7 +29,8 @@
     ''',
     'author': 'ADT',
     'website': 'https://www.adt.com',
-    'depends': ['base', 'mail', 'fleet', 'product', 'maintenance_workshop', 'adt_sentinel'],
+    'depends': ['base', 'mail', 'fleet', 'product', 'maintenance_workshop', 'adt_sentinel',
+                'adt_clientes_extension'],
     'external_dependencies': {
         'python': ['requests'],
     },

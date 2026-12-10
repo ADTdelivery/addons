@@ -16,3 +16,6 @@ from . import flota_360_gps
 from . import flota_360_captura_sat
 from . import flota_360_carga_cuotas
 from . import planilla
+from . import flota_360_expedientes
+from . import flota_360_transferencias
+from . import flota_360_crm

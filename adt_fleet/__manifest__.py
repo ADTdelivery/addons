@@ -6,7 +6,7 @@
     'author': 'Your Name',
     'website': 'http://www.example.com',
     'category': 'Fleet',
-    'depends': ['fleet', 'adt_comercial'],
+    'depends': ['fleet', 'adt_comercial', 'adt_clientes_extension'],
     'data': [
         'views/fleet_state.xml',
         'views/adt_fleet_views.xml',

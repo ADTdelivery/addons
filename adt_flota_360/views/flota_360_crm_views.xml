@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- CRM comercial: tablero de oportunidades de adt_crm con ficha, actividades y bitácora.
+         Todo en JS; si adt_crm no está instalado, la pantalla lo indica. -->
+    <record id="action_flota_360_crm" model="ir.actions.client">
+        <field name="name">CRM comercial</field>
+        <field name="tag">adt_flota_360_crm</field>
+    </record>
+    <menuitem id="menu_adt_flota_360_crm"
+              name="10. CRM comercial"
+              parent="menu_adt_flota_360_root"
+              action="action_flota_360_crm"
+              sequence="10"
+              groups="fleet.fleet_group_user"/>
+</odoo>

@@ -127,6 +127,19 @@
         <field name="active" eval="False"/>
     </record>
 
+    <!-- Recepción de expedientes: bandeja con dos estados (Recepción / Aprobados), vista previa
+         de los documentos y aprobación. Requiere adt_expedientes; si no está, la vista lo indica. -->
+    <record id="action_flota_360_expedientes" model="ir.actions.client">
+        <field name="name">Recepción de expedientes</field>
+        <field name="tag">adt_flota_360_expedientes</field>
+    </record>
+    <menuitem id="menu_adt_flota_360_expedientes"
+              name="8. Recepción de expedientes"
+              parent="menu_adt_flota_360_root"
+              action="action_flota_360_expedientes"
+              sequence="8"
+              groups="fleet.fleet_group_user"/>
+
     <record id="action_carteras" model="ir.actions.client">
         <field name="name">Carteras de cobranza</field>
         <field name="tag">adt_flota_360_carteras</field>

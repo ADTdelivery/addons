@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Una fuente UTM por canal: los reportes nativos de Odoo agrupan por "Fuente". -->
+<odoo noupdate="1">
+    <record id="utm_source_whatsapp" model="utm.source"><field name="name">ADT · WhatsApp</field></record>
+    <record id="utm_source_llamada" model="utm.source"><field name="name">ADT · Llamada</field></record>
+    <record id="utm_source_tienda" model="utm.source"><field name="name">ADT · Tienda</field></record>
+    <record id="utm_source_referido" model="utm.source"><field name="name">ADT · Referido</field></record>
+    <record id="utm_source_facebook" model="utm.source"><field name="name">ADT · Facebook</field></record>
+    <record id="utm_source_web" model="utm.source"><field name="name">ADT · Página web</field></record>
+    <record id="utm_source_app" model="utm.source"><field name="name">ADT · App de asesoras</field></record>
+    <record id="utm_source_recompra" model="utm.source"><field name="name">ADT · Recompra</field></record>
+</odoo>

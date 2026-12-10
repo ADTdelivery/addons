@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="motivo_sentinel" model="crm.lost.reason"><field name="name">No calificó en Sentinel</field></record>
+    <record id="motivo_sin_inicial" model="crm.lost.reason"><field name="name">Sin cuota inicial</field></record>
+    <record id="motivo_ingresos" model="crm.lost.reason"><field name="name">Ingresos insuficientes</field></record>
+    <record id="motivo_expediente_rechazado" model="crm.lost.reason"><field name="name">Expediente rechazado</field></record>
+    <record id="motivo_competencia" model="crm.lost.reason"><field name="name">Se fue a la competencia</field></record>
+    <record id="motivo_no_contesta" model="crm.lost.reason"><field name="name">No contesta</field></record>
+    <record id="motivo_no_interesa" model="crm.lost.reason"><field name="name">Ya no le interesa</field></record>
+</odoo>

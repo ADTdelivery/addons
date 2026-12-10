@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Etapas del pipeline ADT. Se pueden renombrar: las automatizaciones usan adt_clave. -->
+<odoo noupdate="1">
+    <record id="stage_nuevo" model="crm.stage">
+        <field name="name">Nuevo</field>
+        <field name="sequence">1</field>
+        <field name="adt_clave">nuevo</field>
+        <field name="requirements">Registrar canal, celular y moto de interés.</field>
+    </record>
+    <record id="stage_contactado" model="crm.stage">
+        <field name="name">Contactado</field>
+        <field name="sequence">2</field>
+        <field name="adt_clave">contactado</field>
+        <field name="requirements">Confirmar perfil (mototaxista u otro), inicial disponible e ingresos.</field>
+    </record>
+    <record id="stage_simulado" model="crm.stage">
+        <field name="name">Simulado</field>
+        <field name="sequence">3</field>
+        <field name="adt_clave">simulado</field>
+        <field name="requirements">Enviar la simulación de cuotas al prospecto.</field>
+    </record>
+    <record id="stage_evaluacion" model="crm.stage">
+        <field name="name">Evaluación</field>
+        <field name="sequence">4</field>
+        <field name="adt_clave">evaluacion</field>
+        <field name="requirements">Consultar Sentinel y decidir si califica.</field>
+    </record>
+    <record id="stage_expediente" model="crm.stage">
+        <field name="name">Expediente en curso</field>
+        <field name="sequence">5</field>
+        <field name="adt_clave">expediente</field>
+        <field name="requirements">Completar los documentos del expediente.</field>
+    </record>
+    <record id="stage_aprobado" model="crm.stage">
+        <field name="name">Aprobado</field>
+        <field name="sequence">6</field>
+        <field name="adt_clave">aprobado</field>
+        <field name="requirements">Desembolsar y crear la cuenta comercial.</field>
+    </record>
+    <record id="stage_ganado" model="crm.stage">
+        <field name="name">Ganado</field>
+        <field name="sequence">7</field>
+        <field name="adt_clave">ganado</field>
+        <field name="is_won" eval="True"/>
+        <field name="fold" eval="True"/>
+    </record>
+</odoo>

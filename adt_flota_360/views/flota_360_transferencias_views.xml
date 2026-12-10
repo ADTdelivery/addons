@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Transferencia vehicular: candidatos (pagados o por terminar), gestión por etapas,
+         ficha completa del cliente, documentos, bitácora, asignación e impresión. Todo en JS. -->
+    <record id="action_flota_360_transferencias" model="ir.actions.client">
+        <field name="name">Transferencia vehicular</field>
+        <field name="tag">adt_flota_360_transferencias</field>
+    </record>
+    <menuitem id="menu_adt_flota_360_transferencias"
+              name="9. Transferencia vehicular"
+              parent="menu_adt_flota_360_root"
+              action="action_flota_360_transferencias"
+              sequence="9"
+              groups="fleet.fleet_group_user"/>
+</odoo>

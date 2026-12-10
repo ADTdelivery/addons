@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="adt_crm_webhook_log_tree" model="ir.ui.view">
+        <field name="name">adt.crm.webhook.log.tree</field>
+        <field name="model">adt.crm.webhook.log</field>
+        <field name="arch" type="xml">
+            <tree create="0" decoration-danger="estado == 'error'" decoration-muted="estado in ('duplicado', 'ignorado')">
+                <field name="create_date" string="Recibido"/>
+                <field name="canal"/>
+                <field name="ref"/>
+                <field name="estado"/>
+                <field name="mensaje"/>
+                <field name="lead_id"/>
+            </tree>
+        </field>
+    </record>
+    <record id="adt_crm_webhook_log_form" model="ir.ui.view">
+        <field name="name">adt.crm.webhook.log.form</field>
+        <field name="model">adt.crm.webhook.log</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="canal"/>
+                            <field name="ref"/>
+                            <field name="estado"/>
+                        </group>
+                        <group>
+                            <field name="create_date" string="Recibido"/>
+                            <field name="lead_id"/>
+                            <field name="mensaje"/>
+                        </group>
+                    </group>
+                    <field name="payload" widget="ace" options="{'mode': 'json'}"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="adt_crm_webhook_log_search" model="ir.ui.view">
+        <field name="name">adt.crm.webhook.log.search</field>
+        <field name="model">adt.crm.webhook.log</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="ref"/>
+                <filter string="Errores" name="errores" domain="[('estado', '=', 'error')]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter string="Canal" name="group_canal" context="{'group_by': 'canal'}"/>
+                    <filter string="Estado" name="group_estado" context="{'group_by': 'estado'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_adt_crm_webhook_log" model="ir.actions.act_window">
+        <field name="name">Eventos recibidos (web / Meta)</field>
+        <field name="res_model">adt.crm.webhook.log</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+</odoo>

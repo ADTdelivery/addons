@@ -49,6 +49,16 @@ WORKSHOP_FINAL_STATE_LABELS = {
 }
 
 
+APP_DESACTUALIZADA = 'Actualiza la app para registrar o editar clientes.'
+
+
+def _api_clientes_legacy_activa():
+    """Endpoints antiguos de partner/create y partner/update. Se apagan con el parámetro
+    del sistema adt.clientes.api_legacy_activa = False al publicar la nueva app."""
+    valor = request.env['ir.config_parameter'].sudo().get_param('adt.clientes.api_legacy_activa', 'False')
+    return str(valor).strip().lower() in ('1', 'true', 'yes')
+
+
 class AdtExpedientesMobileAPI(http.Controller):
     """
     API Móvil con Sistema de Seguridad de Nivel Producción.
@@ -513,6 +523,8 @@ class AdtExpedientesMobileAPI(http.Controller):
             'marital_status': partner.marital_status or '',
             'children_count': str(partner.children_count) if partner.children_count is not None else '',
         }
+        # Datos normalizados del cliente (nombres, apellidos, ubigeo, verificación).
+        data.update({k: v for k, v in partner.adt_cliente_datos().items() if k not in data})
         # country: return code (e.g. 'PE') for display; fallback to name
         if partner.country_id:
             country_code = getattr(partner.country_id, 'code', None)
@@ -553,11 +565,16 @@ class AdtExpedientesMobileAPI(http.Controller):
 
         The created_by_user_id parameter is optional. If provided, the partner's create_uid
         will be set to that user, allowing tracking of who created the partner via the mobile app.
+
+        RETIRADO: reemplazado por /adt/v1/clientes/crear. Solo responde mientras
+        adt.clientes.api_legacy_activa = True (transición hasta publicar la nueva app).
         """
         # 🔒 VALIDACIÓN DE AUTENTICACIÓN
         user, err = self._ensure_auth()
         if err:
             return err
+        if not _api_clientes_legacy_activa():
+            return {'success': False, 'error': APP_DESACTUALIZADA, 'message': APP_DESACTUALIZADA}
 
         # Collect payload from possible sources (JSON body, kwargs, form, params)
         payload = {}
@@ -743,7 +760,8 @@ class AdtExpedientesMobileAPI(http.Controller):
         # try to avoid duplicate documents
         doc = vals.get('document_number')
         if doc:
-            existing = Partner.search([('document_number', '=', doc)], limit=1)
+            existing = Partner.with_context(active_test=False).search(
+                ['|', ('document_number', '=', doc), ('vat', '=', doc)], limit=1)
             if existing:
                 return {'success': True, 'data': {'id': existing.id, 'message': 'existing'}}
 
@@ -837,6 +855,12 @@ class AdtExpedientesMobileAPI(http.Controller):
             return error
 
         Exp = request.env['adt.expediente'].sudo()
+        # Un cliente con expediente en curso de otra asesora no puede abrir otro (también lo
+        # valida create(); aquí se responde con un código que la app reconoce).
+        otro = Exp.adt_en_curso_de_otra_asesora(vals.get('cliente_id'), vals.get('asesora_id') or user.id)
+        if otro:
+            return {'success': False, 'error': otro.adt_mensaje_bloqueo(), 'code': 'EXPEDIENTE_EN_CURSO',
+                    'expediente_en_curso': otro.adt_info_en_curso()}
         try:
             rec = Exp.create(vals)
             return {'success': True, 'data': {'id': rec.id}}
@@ -1518,6 +1542,7 @@ class AdtExpedientesMobileAPI(http.Controller):
             'state_id': state_code,
             'state_name': state_name,
         }
+        partner_data.update({k: v for k, v in p.adt_cliente_datos().items() if k not in partner_data})
 
         Exp = request.env['adt.expediente'].sudo()
         recs = Exp.search([('cliente_id', '=', p.id)], order='id desc')
@@ -1602,7 +1627,7 @@ class AdtExpedientesMobileAPI(http.Controller):
             else:
                 children = str(children)
 
-            data.append({
+            fila = {
                 'id': p.id,
                 'name': p.name or '',
                 'document_number': p.document_number or '',
@@ -1621,7 +1646,9 @@ class AdtExpedientesMobileAPI(http.Controller):
                 'country_name': country_name,
                 'state_id': state_code,
                 'state_name': state_name,
-            })
+            }
+            fila.update({k: v for k, v in p.adt_cliente_datos().items() if k not in fila})
+            data.append(fila)
 
         return {'success': True, 'data': data}
 
@@ -1636,11 +1663,16 @@ class AdtExpedientesMobileAPI(http.Controller):
 
         El campo created_by_user_id (opcional) permite usar el contexto de ese usuario para la actualización,
         estableciendo correctamente el write_uid.
+
+        RETIRADO: reemplazado por /adt/v1/clientes/actualizar. Solo responde mientras
+        adt.clientes.api_legacy_activa = True (transición hasta publicar la nueva app).
         """
         # 🔒 VALIDACIÓN DE AUTENTICACIÓN
         user, err = self._ensure_auth()
         if err:
             return err
+        if not _api_clientes_legacy_activa():
+            return {'success': False, 'error': APP_DESACTUALIZADA, 'message': APP_DESACTUALIZADA}
         #Returns: {success: True, data: {id: partner.id}}
 
         # Collect payload to extract created_by_user_id

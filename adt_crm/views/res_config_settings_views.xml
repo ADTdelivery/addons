@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_adt_crm" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.adt_crm</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="crm.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@data-key='crm']" position="inside">
+                <h2>ADT: seguimiento</h2>
+                <div class="row mt16 o_settings_container" name="adt_crm_seguimiento">
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_right_pane">
+                            <span class="o_form_label">Alertas de seguimiento</span>
+                            <div class="text-muted">Se revisan cada mañana y crean una actividad al responsable.</div>
+                            <div class="content-group mt16">
+                                <div><field name="adt_crm_dias_sin_contacto" class="oe_inline"/> día(s) sin contactar a un prospecto nuevo</div>
+                                <div><field name="adt_crm_dias_estancado" class="oe_inline"/> día(s) sin cambiar de etapa ni próxima acción</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_right_pane">
+                            <label for="adt_crm_equipo_entrante_id"/>
+                            <div class="text-muted">Equipo que recibe los prospectos de la web, Facebook y WhatsApp.</div>
+                            <field name="adt_crm_equipo_entrante_id" class="mt8"/>
+                        </div>
+                    </div>
+                </div>
+                <h2>ADT: formulario web</h2>
+                <div class="row mt16 o_settings_container" name="adt_crm_web">
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_right_pane">
+                            <label for="adt_crm_web_origenes"/>
+                            <div class="text-muted">Envía a POST /adt_crm/public/lead desde estos dominios.</div>
+                            <field name="adt_crm_web_origenes" placeholder="https://adt.pe,https://www.adt.pe"/>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_right_pane">
+                            <label for="adt_crm_web_limite_ip"/>
+                            <div class="text-muted">Protección contra envíos masivos.</div>
+                            <field name="adt_crm_web_limite_ip"/>
+                        </div>
+                    </div>
+                </div>
+                <h2>ADT: Facebook Lead Ads y WhatsApp (Meta)</h2>
+                <div class="row mt16 o_settings_container" name="adt_crm_meta">
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_right_pane">
+                            <span class="o_form_label">Webhook</span>
+                            <div class="text-muted">URL de devolución en Meta: https://TU-DOMINIO/adt_crm/webhook/meta</div>
+                            <div class="content-group mt16">
+                                <div class="row"><label for="adt_crm_meta_verify_token" class="col-lg-5 o_light_label"/><field name="adt_crm_meta_verify_token"/></div>
+                                <div class="row"><label for="adt_crm_meta_app_secret" class="col-lg-5 o_light_label"/><field name="adt_crm_meta_app_secret" password="True"/></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_right_pane">
+                            <span class="o_form_label">Lead Ads</span>
+                            <div class="text-muted">Para leer los datos de cada formulario de Facebook.</div>
+                            <div class="content-group mt16">
+                                <div class="row"><label for="adt_crm_meta_page_token" class="col-lg-5 o_light_label"/><field name="adt_crm_meta_page_token" password="True"/></div>
+                                <div class="row"><label for="adt_crm_meta_graph_version" class="col-lg-5 o_light_label"/><field name="adt_crm_meta_graph_version"/></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

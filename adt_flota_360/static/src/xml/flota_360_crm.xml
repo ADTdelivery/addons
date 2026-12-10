@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- CRM comercial: indicadores, etapas, tablero (arrastrar y soltar) o lista, ficha lateral
+         y modales. El contenido dinámico lo pinta el JS. -->
+    <t t-name="adt_flota_360.Crm">
+        <div class="o_action adt_fcrm">
+            <header class="adt_fcrm__top">
+                <div class="adt_fcrm__titlebar">
+                    <span class="adt_fcrm__title-icon"><i class="fa fa-handshake-o" aria-hidden="true"/></span>
+                    <div class="adt_fcrm__title-text">
+                        <h1 class="adt_fcrm__title">CRM comercial</h1>
+                        <span class="adt_fcrm__subtitle">Prospectos y oportunidades de venta de motos, del primer contacto hasta el crédito en curso</span>
+                    </div>
+                    <div class="adt_fcrm__title-actions">
+                        <div class="adt_fcrm__modes" role="group" aria-label="Vista">
+                            <button type="button" class="is-active" data-modo="tablero" title="Tablero por etapa">
+                                <i class="fa fa-columns" aria-hidden="true"/> Tablero
+                            </button>
+                            <button type="button" data-modo="lista" title="Lista">
+                                <i class="fa fa-list" aria-hidden="true"/> Lista
+                            </button>
+                        </div>
+                        <button type="button" class="adt_fcrm__btn is-primary d-none" data-action="nueva">
+                            <i class="fa fa-plus" aria-hidden="true"/> Nueva oportunidad
+                        </button>
+                        <button type="button" class="adt_fcrm__icon-btn" data-action="recargar" title="Actualizar">
+                            <i class="fa fa-refresh" aria-hidden="true"/>
+                        </button>
+                    </div>
+                </div>
+                <div class="adt_fcrm__kpis" data-ref="kpis"/>
+                <nav class="adt_fcrm__stages" data-ref="etapas" role="tablist"/>
+                <div class="adt_fcrm__toolbar">
+                    <div class="adt_fcrm__search">
+                        <i class="fa fa-search adt_fcrm__search-icon" aria-hidden="true"/>
+                        <input type="search" class="adt_fcrm__search-input" data-ref="buscar" autocomplete="off"
+                               placeholder="Buscar prospecto, DNI, celular o moto"/>
+                    </div>
+                    <select class="adt_fcrm__select d-none" data-ref="asesora" title="Asesora"/>
+                    <select class="adt_fcrm__select" data-ref="canal" title="Canal"/>
+                    <div class="adt_fcrm__chips" data-ref="filtros"/>
+                </div>
+            </header>
+            <div class="adt_fcrm__body">
+                <div class="adt_fcrm__list" data-ref="lista"/>
+            </div>
+            <div class="adt_fcrm__drawer-wrap" data-ref="drawer"/>
+            <div class="adt_fcrm__modal-wrap" data-ref="modal"/>
+        </div>
+    </t>
+
+</templates>

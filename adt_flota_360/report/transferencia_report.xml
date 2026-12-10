@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_transferencia_ficha" model="ir.actions.report">
+        <field name="name">Ficha de transferencia</field>
+        <field name="model">adt.flota360.transferencia</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">adt_flota_360.report_transferencia_ficha</field>
+        <field name="report_file">adt_flota_360.report_transferencia_ficha</field>
+        <field name="print_report_name">'Transferencia - %s' % (object.partner_id.name or object.name)</field>
+        <field name="binding_model_id" ref="model_adt_flota360_transferencia"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <record id="action_report_transferencia_relacion" model="ir.actions.report">
+        <field name="name">Relación de transferencias (hoja de tareas)</field>
+        <field name="model">adt.flota360.transferencia</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">adt_flota_360.report_transferencia_relacion</field>
+        <field name="report_file">adt_flota_360.report_transferencia_relacion</field>
+        <field name="print_report_name">'Relacion de transferencias'</field>
+        <field name="binding_model_id" ref="model_adt_flota360_transferencia"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <!-- Una hoja por cliente: todo lo necesario para que la persona asignada haga el trámite. -->
+    <template id="report_transferencia_ficha">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <t t-set="d" t-value="o.datos_reporte()"/>
+                    <t t-set="cli" t-value="d['cliente_datos']"/>
+                    <t t-set="veh" t-value="d['vehiculo']"/>
+                    <t t-set="cr" t-value="d['credito']"/>
+                    <t t-set="dt" t-value="d['datos']"/>
+                    <t t-set="fmt" t-value="lambda v: '{:,.2f}'.format(v or 0.0)"/>
+                    <t t-set="fd" t-value="lambda s: (s[8:10] + '/' + s[5:7] + '/' + s[0:4]) if s else '—'"/>
+                    <t t-set="val" t-value="lambda s: s or '—'"/>
+                    <div class="page" style="font-size: 11px;">
+                        <style>
+                            .trf-h { border-bottom: 2px solid #1d3557; margin-bottom: 8px; padding-bottom: 4px; }
+                            .trf-sec { background: #1d3557; color: #fff; padding: 3px 8px; font-weight: bold; margin: 10px 0 4px; font-size: 11px; }
+                            .trf-t { width: 100%; border-collapse: collapse; }
+                            .trf-t td, .trf-t th { border: 1px solid #cfd4da; padding: 3px 6px; vertical-align: top; }
+                            .trf-t th { background: #f4f5f7; text-align: left; }
+                            .trf-l { color: #6b7380; width: 22%; }
+                            .trf-box { display: inline-block; width: 11px; height: 11px; border: 1px solid #333; text-align: center; line-height: 10px; font-size: 9px; }
+                            .trf-step { display: inline-block; width: 13.6%; text-align: center; font-size: 9px; padding: 3px 0; border: 1px solid #cfd4da; }
+                            .trf-step.hecho { background: #e6f4ec; } .trf-step.actual { background: #1d3557; color: #fff; font-weight: bold; }
+                            .trf-alert { color: #b42318; }
+                            .trf-firma { border-top: 1px solid #333; text-align: center; padding-top: 4px; margin-top: 45px; }
+                        </style>
+                        <div class="trf-h">
+                            <div style="float: right; text-align: right;">
+                                <div style="font-size: 14px; font-weight: bold;"><t t-esc="o.name"/></div>
+                                <div>Etapa: <b><t t-esc="d['estado_texto']"/></b></div>
+                                <div>Impreso: <t t-esc="fd(d['hoy'])"/></div>
+                            </div>
+                            <h4 style="margin: 0;">Ficha de transferencia vehicular</h4>
+                            <div>Responsable: <b><t t-esc="val(d['responsable'])"/></b>
+                                · Fecha límite: <b><t t-esc="fd(d['fecha_limite'])"/></b>
+                                · Prioridad: <b><t t-esc="dict(o._fields['prioridad'].selection)[o.prioridad]"/></b></div>
+                            <div style="clear: both;"/>
+                        </div>
+
+                        <div>
+                            <t t-foreach="d['pasos']" t-as="p">
+                                <span t-attf-class="trf-step #{p['estado']}"><t t-esc="p['nombre']"/><br/><t t-esc="fd(p['fecha']) if p['fecha'] else ' '"/></span>
+                            </t>
+                        </div>
+
+                        <div t-if="d.get('alertas')" style="margin-top: 6px;">
+                            <b>Alertas:</b>
+                            <t t-foreach="d['alertas']" t-as="a"><span class="trf-alert"> • <t t-esc="a['texto']"/></span></t>
+                        </div>
+
+                        <div class="trf-sec">1. Cliente</div>
+                        <table class="trf-t">
+                            <tr><td class="trf-l">Nombre</td><td colspan="3"><b><t t-esc="cli['nombre']"/></b></td></tr>
+                            <tr><td class="trf-l">Documento</td><td><t t-esc="val(cli['tipo_documento'])"/> <t t-esc="val(cli['documento'])"/></td>
+                                <td class="trf-l">Celular</td><td><t t-esc="val(cli['telefono'])"/> <t t-if="cli['telefono2']"> / <t t-esc="cli['telefono2']"/></t></td></tr>
+                            <tr><td class="trf-l">Dirección</td><td colspan="3"><t t-esc="val(cli['direccion'])"/></td></tr>
+                            <tr><td class="trf-l">Correo</td><td><t t-esc="val(cli['email'])"/></td>
+                                <td class="trf-l">Ocupación</td><td><t t-esc="val(cli['ocupacion'])"/></td></tr>
+                        </table>
+
+                        <div class="trf-sec">2. Vehículo</div>
+                        <table class="trf-t">
+                            <tr><td class="trf-l">Marca / modelo</td><td><t t-esc="val(veh.get('marca'))"/> <t t-esc="veh.get('modelo') or ''"/></td>
+                                <td class="trf-l">Placa</td><td><b><t t-esc="val(veh.get('placa'))"/></b></td></tr>
+                            <tr><td class="trf-l">Chasis (VIN)</td><td><t t-esc="val(veh.get('chasis'))"/></td>
+                                <td class="trf-l">Motor</td><td><t t-esc="val(veh.get('motor'))"/></td></tr>
+                            <tr><td class="trf-l">Año / color</td><td><t t-esc="val(veh.get('anio'))"/> · <t t-esc="val(veh.get('color'))"/></td>
+                                <td class="trf-l">Tarjeta actual</td><td><t t-esc="val(cr['tarjeta'])"/></td></tr>
+                            <tr><td class="trf-l">GPS</td><td><t t-esc="val(cr['gps_chip'])"/> · <t t-esc="'Retirado' if dt['gps_retirado'] else 'Por retirar'"/>
+                                    <t t-if="dt['gps_fecha_retiro']"> (<t t-esc="fd(dt['gps_fecha_retiro'])"/>)</t></td>
+                                <td class="trf-l">SOAT</td><td><t t-esc="'Vigente' if cr['soat'] else '—'"/></td></tr>
+                        </table>
+
+                        <div class="trf-sec">3. Crédito</div>
+                        <table class="trf-t">
+                            <tr><td class="trf-l">Referencia</td><td><t t-esc="cr['referencia']"/> (<t t-esc="cr['estado_texto']"/>)</td>
+                                <td class="trf-l">Financiera</td><td><t t-esc="val(cr['financiera'])"/></td></tr>
+                            <tr><td class="trf-l">Desembolso</td><td><t t-esc="fd(cr['desembolso'])"/></td>
+                                <td class="trf-l">Valor del vehículo</td><td>S/ <t t-esc="fmt(cr['monto_total'])"/> (inicial S/ <t t-esc="fmt(cr['inicial'])"/>)</td></tr>
+                            <tr><td class="trf-l">Cuotas pagadas</td><td><t t-esc="cr['pagadas']"/> de <t t-esc="cr['total_cuotas']"/>
+                                    · cuota S/ <t t-esc="fmt(cr['monto_cuota'])"/></td>
+                                <td class="trf-l">Última cuota / pago</td><td><t t-esc="fd(cr['fin'])"/> / <t t-esc="fd(cr['ultimo_pago'])"/></td></tr>
+                            <tr><td class="trf-l">Situación</td>
+                                <td colspan="3"><b t-if="cr['terminado']">CRÉDITO CANCELADO</b>
+                                    <span t-else="" class="trf-alert">Por terminar: <t t-esc="cr['restantes']"/> cuota(s), saldo S/ <t t-esc="fmt(cr['saldo'])"/>,
+                                        mora S/ <t t-esc="fmt(cr['mora'])"/></span>
+                                    <t t-set="impagas" t-value="[p for p in d['papeletas'] if not p['pagada']]"/>
+                                    <span t-if="impagas" class="trf-alert"> · <t t-esc="len(impagas)"/> papeleta(s) impaga(s)</span></td></tr>
+                        </table>
+
+                        <div class="trf-sec">4. Documentos (checklist)</div>
+                        <table class="trf-t">
+                            <thead><tr><th style="width: 4%;"/><th>Documento</th><th style="width: 18%;">Se exige para</th><th style="width: 12%;">Estado</th><th style="width: 12%;">Fecha</th><th>Nota</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="d['documentos']" t-as="doc">
+                                    <td><span class="trf-box"><t t-esc="'✔' if doc['estado'] == 'recibido' else ('—' if doc['estado'] == 'no_aplica' else ('!' if doc['estado'] == 'observado' else ''))"/></span></td>
+                                    <td><t t-esc="doc['nombre']"/><t t-if="doc['obligatorio']"> *</t></td>
+                                    <td><t t-esc="dict(o.env['adt.flota360.transferencia.documento']._fields['etapa_requerida'].selection).get(doc['etapa'])"/></td>
+                                    <td><t t-esc="dict(o.env['adt.flota360.transferencia.documento']._fields['estado'].selection).get(doc['estado'])"/></td>
+                                    <td><t t-esc="fd(doc['fecha']) if doc['fecha'] else ''"/></td>
+                                    <td><t t-esc="doc['nota']"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div style="font-size: 9px; color: #6b7380;">* Obligatorio</div>
+
+                        <div class="trf-sec">5. Trámite</div>
+                        <table class="trf-t">
+                            <tr><th colspan="2">Levantamiento de garantía</th><th colspan="2">Notaría</th></tr>
+                            <tr><td class="trf-l">Entidad</td><td><t t-esc="val(dt['lev_entidad'])"/></td>
+                                <td class="trf-l">Notaría</td><td><t t-esc="val(dt['notaria'])"/></td></tr>
+                            <tr><td class="trf-l">Carta no adeudo</td><td><t t-esc="fd(dt['carta_no_adeudo_fecha'])"/></td>
+                                <td class="trf-l">Dirección / teléfono</td><td><t t-esc="val(dt['notaria_direccion'])"/> <t t-esc="dt['notaria_telefono']"/></td></tr>
+                            <tr><td class="trf-l">Solicitado / emitido</td><td><t t-esc="fd(dt['lev_fecha_solicitud'])"/> / <t t-esc="fd(dt['lev_fecha_emision'])"/></td>
+                                <td class="trf-l">Cita / firma</td><td><t t-esc="fd(dt['notaria_fecha_cita'])"/> / <t t-esc="fd(dt['notaria_fecha_firma'])"/></td></tr>
+                            <tr><td class="trf-l">N.º constancia</td><td><t t-esc="val(dt['lev_numero'])"/></td>
+                                <td class="trf-l">Kardex</td><td><t t-esc="val(dt['notaria_kardex'])"/></td></tr>
+                            <tr><th colspan="2">SUNARP</th><th colspan="2">Gastos y entrega</th></tr>
+                            <tr><td class="trf-l">Oficina / título</td><td><t t-esc="val(dt['sunarp_oficina'])"/> · <t t-esc="val(dt['sunarp_titulo'])"/></td>
+                                <td class="trf-l">Gastos (a cargo de <t t-esc="dt['gastos_a_cargo']"/>)</td>
+                                <td>S/ <t t-esc="fmt(d['costo_total'])"/> · <t t-esc="'Pagados' if dt['gastos_pagados'] else 'Por pagar'"/></td></tr>
+                            <tr><td class="trf-l">Presentado / inscrito</td><td><t t-esc="fd(dt['sunarp_fecha_presentacion'])"/> / <t t-esc="fd(dt['sunarp_fecha_inscripcion'])"/></td>
+                                <td class="trf-l">Nueva tarjeta</td><td><t t-esc="val(dt['tive_numero'])"/></td></tr>
+                            <tr><td class="trf-l">Partida</td><td><t t-esc="val(dt['sunarp_partida'])"/>
+                                    <span t-if="dt['sunarp_observado']" class="trf-alert"> · OBSERVADO: <t t-esc="dt['sunarp_observacion']"/></span></td>
+                                <td class="trf-l">Entregado</td><td><t t-esc="fd(dt['entrega_fecha'])"/> <t t-esc="dt['entrega_recibido_por']"/></td></tr>
+                        </table>
+
+                        <t t-if="d['siguiente']">
+                            <div class="trf-sec">6. Siguiente paso: <t t-esc="d['siguiente']['nombre']"/></div>
+                            <div t-if="d['siguiente']['faltan']">
+                                <div t-foreach="d['siguiente']['faltan']" t-as="f"><span class="trf-box"/> <t t-esc="f"/></div>
+                            </div>
+                            <div t-else="">Todo listo para avanzar.</div>
+                        </t>
+
+                        <div class="trf-sec">Notas e instrucciones</div>
+                        <div style="min-height: 40px; border: 1px solid #cfd4da; padding: 4px; white-space: pre-wrap;"><t t-esc="dt['notas']"/></div>
+
+                        <t t-if="d['eventos']">
+                            <div class="trf-sec">Últimos movimientos</div>
+                            <table class="trf-t">
+                                <tr t-foreach="d['eventos'][:8]" t-as="e">
+                                    <td style="width: 18%;"><t t-esc="e['fecha'][8:10] + '/' + e['fecha'][5:7] + '/' + e['fecha'][0:4]"/> · <t t-esc="e['usuario']"/></td>
+                                    <td style="width: 16%;"><t t-esc="e['tipo_texto']"/></td>
+                                    <td><t t-esc="e['texto']"/><t t-if="e['resultado']"> — <t t-esc="e['resultado']"/></t></td>
+                                </tr>
+                            </table>
+                        </t>
+
+                        <div class="row" style="margin-top: 10px;">
+                            <div class="col-4"><div class="trf-firma">Responsable<br/><t t-esc="d['responsable']"/></div></div>
+                            <div class="col-4"><div class="trf-firma">Cliente<br/><t t-esc="cli['nombre']"/></div></div>
+                            <div class="col-4"><div class="trf-firma">V.º B.º Supervisión</div></div>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- Hoja de tareas: lista de clientes agrupada por responsable, para entregar el trabajo. -->
+    <template id="report_transferencia_relacion">
+        <t t-call="web.html_container">
+            <t t-call="web.external_layout">
+                <t t-set="fd" t-value="lambda f: f.strftime('%d/%m/%Y') if f else '—'"/>
+                <t t-set="hoy" t-value="context_timestamp(datetime.datetime.now()).date()"/>
+                <t t-set="sin_resp" t-value="docs.filtered(lambda r: not r.user_id)"/>
+                <div class="page" style="font-size: 10.5px;">
+                    <style>
+                        .trr-t { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+                        .trr-t td, .trr-t th { border: 1px solid #cfd4da; padding: 3px 5px; vertical-align: top; }
+                        .trr-t th { background: #1d3557; color: #fff; }
+                        .trr-box { display: inline-block; width: 12px; height: 12px; border: 1px solid #333; }
+                        .trr-venc { color: #b42318; font-weight: bold; }
+                    </style>
+                    <h4 style="margin-bottom: 2px;">Relación de transferencias vehiculares</h4>
+                    <div style="margin-bottom: 10px;">Emitido el <t t-esc="fd(hoy)"/> · <t t-esc="len(docs)"/> cliente(s)</div>
+                    <t t-foreach="docs.mapped('user_id')" t-as="u">
+                        <t t-set="filas" t-value="docs.filtered(lambda r: r.user_id == u).sorted(lambda r: (r.fecha_limite or hoy, r.id))"/>
+                        <t t-call="adt_flota_360.report_transferencia_relacion_tabla"><t t-set="titulo" t-value="u.name"/></t>
+                    </t>
+                    <t t-if="sin_resp">
+                        <t t-set="filas" t-value="sin_resp"/>
+                        <t t-call="adt_flota_360.report_transferencia_relacion_tabla"><t t-set="titulo" t-value="'Sin responsable'"/></t>
+                    </t>
+                    <div class="row" style="margin-top: 30px;">
+                        <div class="col-6"><div style="border-top: 1px solid #333; text-align: center; margin-top: 40px;">Entregado por</div></div>
+                        <div class="col-6"><div style="border-top: 1px solid #333; text-align: center; margin-top: 40px;">Recibido por (responsable)</div></div>
+                    </div>
+                </div>
+            </t>
+        </t>
+    </template>
+
+    <template id="report_transferencia_relacion_tabla">
+        <h5 style="margin: 8px 0 4px;">Responsable: <t t-esc="titulo"/> (<t t-esc="len(filas)"/>)</h5>
+        <table class="trr-t">
+            <thead><tr>
+                <th>N.º</th><th>Código</th><th>Cliente / documento</th><th>Teléfono</th><th>Moto / placa</th>
+                <th>Etapa</th><th>Docs</th><th>Fecha límite</th><th>Siguiente paso / faltantes</th><th>Hecho</th>
+            </tr></thead>
+            <tbody>
+                <tr t-foreach="filas" t-as="r">
+                    <t t-set="orden" t-value="['pendiente', 'documentos', 'levantamiento', 'notaria', 'sunarp', 'entrega', 'completado']"/>
+                    <t t-set="sig" t-value="orden[orden.index(r.estado) + 1] if r.estado in orden and r.estado != 'completado' else False"/>
+                    <td><t t-esc="r_index + 1"/></td>
+                    <td><t t-esc="r.name"/></td>
+                    <td><b><t t-esc="r.partner_id.name"/></b><br/><t t-esc="r.partner_id.vat or ''"/></td>
+                    <td><t t-esc="r.partner_id.mobile or r.partner_id.phone or ''"/></td>
+                    <td><t t-esc="r.vehiculo_id.model_id.name or ''"/><br/><b><t t-esc="r.placa or 'Sin placa'"/></b></td>
+                    <td><t t-esc="dict(r._fields['estado'].selection)[r.estado]"/></td>
+                    <td><t t-esc="r.docs_listos"/>/<t t-esc="r.docs_total"/></td>
+                    <td t-att-class="'trr-venc' if r.fecha_limite and r.fecha_limite &lt; hoy and r.estado not in ('completado', 'anulado') else ''">
+                        <t t-esc="fd(r.fecha_limite)"/></td>
+                    <td>
+                        <t t-if="sig">
+                            <b><t t-esc="dict(r._fields['estado'].selection)[sig]"/></b>
+                            <t t-foreach="r.faltantes_para(sig)[:5]" t-as="f"><br/>• <t t-esc="f"/></t>
+                        </t>
+                    </td>
+                    <td style="text-align: center;"><span class="trr-box"/></td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+</odoo>

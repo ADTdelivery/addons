@@ -1,17 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!--
+        PDF del expediente con formato propio de ADT Corporación (sin web.external_layout).
+        * Va a la financiera: solo el logo de ADT arriba y sin pie de página. El encabezado se
+          inyecta en models/expediente_report.py (IrActionsReport._run_wkhtmltopdf).
+        * margin_left/right = 0: el margen lateral del texto (16 mm) lo pone .adt.
+        * dpi 96 sin smart-shrinking: 1 mm CSS = 1 mm impreso. Área útil: 297 - 24 - 12 = 261 mm.
+    -->
     <record id="paperformat_adt_expediente_compacto" model="report.paperformat">
-        <field name="name">Expediente PDF Compacto</field>
+        <field name="name">ADT Expediente A4</field>
         <field name="default" eval="False"/>
         <field name="format">A4</field>
+        <field name="page_height">0</field>
+        <field name="page_width">0</field>
         <field name="orientation">Portrait</field>
-        <field name="margin_top">16</field>
-        <field name="margin_bottom">10</field>
-        <field name="margin_left">7</field>
-        <field name="margin_right">7</field>
-        <field name="header_line" eval="True"/>
-        <field name="header_spacing">6</field>
-        <field name="dpi">90</field>
+        <field name="margin_top">24</field>
+        <field name="margin_bottom">12</field>
+        <field name="margin_left">0</field>
+        <field name="margin_right">0</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="disable_shrinking" eval="True"/>
+        <field name="dpi">96</field>
     </record>
 
     <record id="action_report_adt_expediente_pdf" model="ir.actions.report">
@@ -20,316 +30,155 @@
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">adt_expedientes.report_adt_expediente_pdf</field>
         <field name="report_file">adt_expedientes.report_adt_expediente_pdf</field>
-        <field name="print_report_name">'Expediente - %s' % (object.cliente_id.name or object.id)</field>
+        <field name="print_report_name">'Expediente ADT - %s' % (object.cliente_id.name or object.id)</field>
         <field name="paperformat_id" ref="adt_expedientes.paperformat_adt_expediente_compacto"/>
         <field name="binding_model_id" ref="model_adt_expediente"/>
         <field name="binding_type">report</field>
     </record>
 
+    <template id="adt_expediente_styles">
+        <style>
+            <t t-out="fonts_css"/>
+            html, body { margin: 0 !important; padding: 0 !important; background: #fff; }
+            .adt {
+                padding: 0 16mm;
+                font-family: 'ADT Lato', Lato, 'Nimbus Sans', Arial, sans-serif;
+                font-size: 9pt; line-height: 1.4; color: #221B2B;
+                -webkit-font-smoothing: antialiased;
+            }
+            .adt table { border-collapse: collapse; border-spacing: 0; width: 100%; }
+            .adt td, .adt th { padding: 0; vertical-align: top; }
+            .adt .salto { page-break-before: always; height: 0; }
+            .adt .vacio { color: #B9B2C4; }
+            .adt .nota { padding: 2.6mm 0; color: #7A7287; font-style: italic; border-bottom: 0.25mm solid #EEE9F3; }
+
+            /* ---------- Secciones (orden del formulario del expediente) ---------- */
+            .adt .seccion { margin-top: 7mm; page-break-inside: avoid; }
+            .adt .seccion.primera { margin-top: 2mm; }
+            .adt .sec-h { border-bottom: 0.35mm solid #2E1046; }
+            .adt .sec-h td { vertical-align: bottom; padding-bottom: 1.6mm; }
+            .adt .sec-h .num { font-size: 13pt; font-weight: 300; color: #8C64B2; padding-right: 2.6mm;
+                               width: 1%; white-space: nowrap; line-height: 1; }
+            .adt .sec-h .tit { font-size: 8.4pt; font-weight: 700; letter-spacing: 2pt; text-transform: uppercase;
+                               color: #2E1046; padding-bottom: 2.1mm; }
+            .adt .sec-h .cont { font-weight: 400; color: #7A7287; letter-spacing: 1pt; padding-left: 2.5mm; }
+            /* En las hojas de imágenes el título mide fijo 15 mm (_SEC_H en expediente_report.py). */
+            .adt .sec-fija { height: 15mm; }
+            .adt .sec-fija .sec-h { margin-top: 2mm; height: 12mm; }
+
+            .adt .grid td.c { width: 50%; padding: 2.4mm 4mm 2.4mm 0; border-bottom: 0.25mm solid #EEE9F3; }
+            .adt .grid td.c + td.c { padding-left: 4mm; padding-right: 0; }
+            .adt .grid .k { font-size: 6.6pt; text-transform: uppercase; letter-spacing: 1pt; color: #7A7287; }
+            .adt .grid .v { font-size: 9.6pt; color: #221B2B; margin-top: 0.6mm; font-weight: 700; }
+            /* Filas de alto fijo en las hojas de imágenes (_FILA = 12.5 mm). */
+            .adt .grid.fija td.c { height: 12.5mm; padding-top: 0; padding-bottom: 0; vertical-align: middle;
+                                   overflow: hidden; }
+            .adt .datos-gap { height: 3mm; }
+
+            .adt table.tabla { margin-top: 1.5mm; }
+            .adt table.tabla th { font-size: 6.6pt; text-transform: uppercase; letter-spacing: 1pt; color: #fff;
+                                  background: #2E1046; text-align: left; padding: 2mm 3mm; font-weight: 700; }
+            .adt table.tabla td { padding: 2.2mm 3mm; border-bottom: 0.25mm solid #EEE9F3; font-size: 9.2pt; }
+            .adt table.tabla tr.par td { background: #FAF8FC; }
+            .adt table.tabla td.n { width: 10mm; color: #8C64B2; font-weight: 700; }
+            .adt tr { page-break-inside: avoid; }
+
+            /* ---------- Imágenes: rótulo 6 mm + margen 4 mm (_CAP = 10 mm) ---------- */
+            .adt .slot { padding-top: 4mm; page-break-inside: avoid; }
+            .adt .slot .cap { height: 6mm; font-size: 7.2pt; text-transform: uppercase; letter-spacing: 1.3pt;
+                              color: #6B3C96; font-weight: 700; }
+            .adt .frame { border: 0.25mm solid #E3DCEB; background: #FAF8FC; }
+            .adt .frame td { vertical-align: middle; text-align: center; }
+            .adt .frame img { display: inline-block; vertical-align: middle; max-width: 170mm; }
+        </style>
+    </template>
+
+    <!-- Rejilla de datos a dos columnas. Recibe items = [(etiqueta, valor), ...] y fija (bool). -->
+    <template id="adt_expediente_grid">
+        <table t-attf-class="grid #{'fija' if fija else ''}">
+            <t t-foreach="range(0, len(items), 2)" t-as="i">
+                <tr>
+                    <t t-foreach="items[i:i + 2]" t-as="item">
+                        <td class="c">
+                            <div class="k" t-esc="item[0]"/>
+                            <div class="v"><t t-if="item[1]" t-esc="item[1]"/><span t-else="" class="vacio">—</span></div>
+                        </td>
+                    </t>
+                    <td t-if="len(items[i:i + 2]) == 1" class="c"/>
+                </tr>
+            </t>
+        </table>
+    </template>
+
+    <!-- Título de sección. Recibe sec y continuacion (bool). -->
+    <template id="adt_expediente_sec_h">
+        <table class="sec-h">
+            <tr>
+                <td t-if="sec['num']" class="num" t-esc="sec['num']"/>
+                <td class="tit"><t t-esc="sec['titulo']"/><span t-if="continuacion" class="cont">(continuación)</span></td>
+            </tr>
+        </table>
+    </template>
+
     <template id="report_adt_expediente_pdf">
         <t t-call="web.html_container">
+            <t t-call="adt_expedientes.adt_expediente_styles"/>
             <t t-foreach="docs" t-as="doc">
-                <t t-call="web.external_layout">
-                    <div class="page" style="margin-top:0; padding-top:4mm;">
-                        <style>
-                            .page h4 { font-weight: 700; margin: 0 0 2mm 0; page-break-after: avoid; }
-                            .page img { margin-bottom: 4mm; page-break-before: avoid; page-break-inside: avoid; }
-                            .page .image-block { padding-top: 4mm; page-break-inside: avoid; break-inside: avoid; }
-                        </style>
-                        <h2 style="margin-top:0; padding-top:0; font-weight:700;">Expediente - Imagenes</h2>
+                <div class="adt">
+                    <t t-foreach="bloques[doc.id]" t-as="b">
+                        <div t-if="not (doc_first and b_first)" class="salto"/>
 
-                        <t t-if="doc.foto_dni_frente">
-                            <div class="image-block">
-                                <h4>DNI - Imagen 1</h4>
-                                <img t-att-src="doc.get_data_uri('foto_dni_frente')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_dni_reverso">
-                            <div class="image-block">
-                                <h4>DNI - Imagen 2</h4>
-                                <img t-att-src="doc.get_data_uri('foto_dni_reverso')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_ce_frente">
-                            <div class="image-block">
-                                <h4>Carnet de Extranjeria - Imagen 1</h4>
-                                <img t-att-src="doc.get_data_uri('foto_ce_frente')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_ce_reverso">
-                            <div class="image-block">
-                                <h4>Carnet de Extranjeria - Imagen 2</h4>
-                                <img t-att-src="doc.get_data_uri('foto_ce_reverso')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_pasaporte_frente">
-                            <div class="image-block">
-                                <h4>Pasaporte - Imagen 1</h4>
-                                <img t-att-src="doc.get_data_uri('foto_pasaporte_frente')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_pasaporte_reverso">
-                            <div class="image-block">
-                                <h4>Pasaporte - Imagen 2</h4>
-                                <img t-att-src="doc.get_data_uri('foto_pasaporte_reverso')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_licencia">
-                            <div class="image-block">
-                                <h4>Licencia</h4>
-                                <img t-att-src="doc.get_data_uri('foto_licencia')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_recibo">
-                            <div class="image-block">
-                                <h4>Recibo</h4>
-                                <img t-att-src="doc.get_data_uri('foto_recibo')" style="width:100%; height:240mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_sentinel_1">
-                            <div class="image-block">
-                                <h4>Sentinel - Imagen 1</h4>
-                                <img t-att-src="doc.get_data_uri('foto_sentinel_1')" style="width:100%; height:240mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_sentinel_2">
-                            <div class="image-block">
-                                <h4>Sentinel - Imagen 2</h4>
-                                <img t-att-src="doc.get_data_uri('foto_sentinel_2')" style="width:100%; height:240mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_moto">
-                            <div class="image-block">
-                                <h4>Foto en la moto</h4>
-                                <img t-att-src="doc.get_data_uri('foto_moto')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_soat">
-                            <div class="image-block">
-                                <h4>SOAT</h4>
-                                <img t-att-src="doc.get_data_uri('foto_soat')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_tarjeta_propiedad_frente">
-                            <div class="image-block">
-                                <h4>Tarjeta de propiedad - Imagen 1</h4>
-                                <img t-att-src="doc.get_data_uri('foto_tarjeta_propiedad_frente')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_tarjeta_propiedad_reverso">
-                            <div class="image-block">
-                                <h4>Tarjeta de propiedad - Imagen 2</h4>
-                                <img t-att-src="doc.get_data_uri('foto_tarjeta_propiedad_reverso')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_lugar_trabajo">
-                            <div class="image-block">
-                                <h4>Lugar de trabajo</h4>
-                                <img t-att-src="doc.get_data_uri('foto_lugar_trabajo')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_lugar_negocio">
-                            <div class="image-block">
-                                <h4>Lugar del negocio</h4>
-                                <img t-att-src="doc.get_data_uri('foto_lugar_negocio')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_boletas">
-                            <div class="image-block">
-                                <h4>Boletas / Contrato / Recibos</h4>
-                                <img t-att-src="doc.get_data_uri('foto_boletas')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_estado_cuenta">
-                            <div class="image-block">
-                                <h4>Estado de cuenta</h4>
-                                <img t-att-src="doc.get_data_uri('foto_estado_cuenta')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_ubicacion_actual">
-                            <div class="image-block">
-                                <h4>Ubicacion actual</h4>
-                                <img t-att-src="doc.get_data_uri('foto_ubicacion_actual')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_fachada_domicilio">
-                            <div class="image-block">
-                                <h4>Fachada de domicilio</h4>
-                                <img t-att-src="doc.get_data_uri('foto_fachada_domicilio')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-                        <t t-if="doc.foto_contrato_alquiler">
-                            <div class="image-block">
-                                <h4>Contrato de alquiler</h4>
-                                <img t-att-src="doc.get_data_uri('foto_contrato_alquiler')" style="width:100%; height:240mm; object-fit:contain; display:block;"/>
-                            </div>
-                        </t>
-
-                        <div style="page-break-before: always;"/>
-                        <h2>Expediente - Datos</h2>
-
-                        <table class="table table-sm" style="width:100%; margin-bottom:16px;">
-                            <tbody>
-                                <tr>
-                                    <td><strong>Cliente:</strong></td>
-                                    <td><span t-esc="doc.cliente_id.name or ''"/></td>
-                                    <td><strong>Asesora:</strong></td>
-                                    <td><span t-esc="doc.asesora_id.name or ''"/></td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Documento:</strong></td>
-                                    <td><span t-esc="doc.cliente_id.document_number or ''"/></td>
-                                    <td><strong>Correo:</strong></td>
-                                    <td><span t-esc="doc.cliente_id.email or ''"/></td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Teléfono:</strong></td>
-                                    <td><span t-esc="doc.cliente_id.mobile or doc.cliente_id.phone or ''"/></td>
-                                    <td><strong>Nacionalidad:</strong></td>
-                                    <td><span t-esc="doc.cliente_nationality or ''"/></td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Ocupación:</strong></td>
-                                    <td><span t-esc="doc.cliente_occupation or ''"/></td>
-                                    <td><strong>Dirección:</strong></td>
-                                    <td>
-                                        <span t-esc="doc.cliente_id.street or ''"/>
-                                        <span t-if="doc.cliente_id.city"> - <t t-esc="doc.cliente_id.city"/></span>
-                                        <span t-if="doc.cliente_id.state_id"> - <t t-esc="doc.cliente_id.state_id.name"/></span>
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Vehículo:</strong></td>
-                                    <td><span t-esc="dict(doc._fields['vehiculo'].selection).get(doc.vehiculo, doc.vehiculo or '')"/></td>
-                                    <td><strong>Fecha:</strong></td>
-                                    <td><span t-esc="doc.fecha or ''"/></td>
-                                </tr>
-                            </tbody>
-                        </table>
-
-                        <table class="table table-sm" style="width:100%; margin-top:8px;">
-                            <tbody>
-                                <!-- Mototaxista -->
-                                <t t-if="doc.cliente_occupation_code == 'mototaxista'">
-                                    <tr>
-                                        <td style="width:25%;"><strong>Ganancia diaria / mensual:</strong></td>
-                                        <td style="width:25%;">S/ <span t-esc="doc.ganancia_diaria_mensual or ''"/></td>
-                                        <td style="width:25%;"><strong>Tiempo trabajando:</strong></td>
-                                        <td style="width:25%;"><span t-esc="doc.tiempo_trabajando or ''"/></td>
-                                    </tr>
-                                    <tr>
-                                        <td><strong>Empresa asociada:</strong></td>
-                                        <td><span t-esc="doc.moto_empresa or ''"/></td>
-                                        <td><strong>Moto propia o alquilada:</strong></td>
-                                        <td><span t-esc="dict(doc._fields['moto_propiedad'].selection).get(doc.moto_propiedad, doc.moto_propiedad or '')"/></td>
-                                    </tr>
-                                </t>
-                                <!-- Trabajo independiente / no mototaxista -->
-                                <t t-else="">
-                                    <tr>
-                                        <td style="width:25%;"><strong>Ganancia diaria / mensual:</strong></td>
-                                        <td style="width:25%;">S/ <span t-esc="doc.ganancia_diaria_mensual_no or ''"/></td>
-                                        <td style="width:25%;"><strong>Tiempo trabajando:</strong></td>
-                                        <td style="width:25%;"><span t-esc="doc.tiempo_trabajando_no or ''"/></td>
-                                    </tr>
-                                </t>
-                                <tr>
-                                    <td><strong>Tipo de vivienda:</strong></td>
-                                    <td><span t-esc="doc.tipo_vivienda or ''"/></td>
-                                    <td><strong>Número dueño / contacto:</strong></td>
-                                    <td><span t-esc="doc.propietario_contacto or ''"/></td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Tiempo en ese lugar:</strong></td>
-                                    <td colspan="3"><span t-esc="doc.tiempo_viviendo or ''"/></td>
-                                </tr>
-                            </tbody>
-                        </table>
-
-                        <h3>Referencias</h3>
-                        <table class="table table-sm" style="width:100%; border-collapse:collapse;">
-                            <thead>
-                                <tr style="background-color:#f2f2f2;">
-                                    <th style="padding:6px; border:1px solid #dee2e6;">#</th>
-                                    <th style="padding:6px; border:1px solid #dee2e6;">Nombre</th>
-                                    <th style="padding:6px; border:1px solid #dee2e6;">Teléfono</th>
-                                    <th style="padding:6px; border:1px solid #dee2e6;">Vinculo</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td style="padding:6px; border:1px solid #dee2e6;">1</td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_1_name or ''"/></td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_1_phone or ''"/></td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_1_vinculo or ''"/></td>
-                                </tr>
-                                <tr>
-                                    <td style="padding:6px; border:1px solid #dee2e6;">2</td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_2_name or ''"/></td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_2_phone or ''"/></td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_2_vinculo or ''"/></td>
-                                </tr>
-                                <tr>
-                                    <td style="padding:6px; border:1px solid #dee2e6;">3</td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_3_name or ''"/></td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_3_phone or ''"/></td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_3_vinculo or ''"/></td>
-                                </tr>
-                                <tr>
-                                    <td style="padding:6px; border:1px solid #dee2e6;">4</td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_4_name or ''"/></td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_4_phone or ''"/></td>
-                                    <td style="padding:6px; border:1px solid #dee2e6;"><span t-esc="doc.ref_4_vinculo or ''"/></td>
-                                </tr>
-                            </tbody>
-                        </table>
-
-                        <t t-if="doc.foto_beneficiario_documento or doc.beneficiario_celular or doc.beneficiario_parentesco">
-                            <h3>Beneficiario</h3>
-                            <table class="table table-sm" style="width:100%; border-collapse:collapse;">
-                                <tbody>
-                                    <tr>
-                                        <td><strong>Celular:</strong></td>
-                                        <td><span t-esc="doc.beneficiario_celular or ''"/></td>
-                                        <td><strong>Parentesco:</strong></td>
-                                        <td><span t-field="doc.beneficiario_parentesco"/></td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                            <t t-if="doc.foto_beneficiario_documento">
-                                <div class="image-block">
-                                    <h4>Documento del beneficiario</h4>
-                                    <img t-att-src="doc.get_data_uri('foto_beneficiario_documento')" style="width:100%; height:130mm; object-fit:contain; display:block;"/>
+                        <!-- Secciones sin imágenes: seguidas en la misma hoja -->
+                        <t t-if="b['tipo'] == 'texto'">
+                            <t t-foreach="b['secciones']" t-as="sec">
+                                <div t-attf-class="seccion #{'primera' if sec_first else ''}">
+                                    <t t-call="adt_expedientes.adt_expediente_sec_h"><t t-set="continuacion" t-value="False"/></t>
+                                    <t t-if="sec['items']" t-call="adt_expedientes.adt_expediente_grid">
+                                        <t t-set="items" t-value="sec['items']"/>
+                                        <t t-set="fija" t-value="False"/>
+                                    </t>
+                                    <table t-if="sec['referencias']" class="tabla">
+                                        <thead>
+                                            <tr><th>N.º</th><th>Nombres y apellidos</th><th>Celular</th><th>Vínculo</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr t-foreach="sec['referencias']" t-as="r" t-att-class="'par' if r_index % 2 else None">
+                                                <td class="n" t-esc="r['n']"/>
+                                                <td t-esc="r['nombre'] or '—'"/>
+                                                <td t-esc="r['telefono'] or '—'"/>
+                                                <td t-esc="r['vinculo'] or '—'"/>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                    <div t-if="sec['nota']" class="nota" t-esc="sec['nota']"/>
                                 </div>
                             </t>
                         </t>
 
-                        <!-- Documentos adicionales opcionales: imágenes insertadas; PDF / Word se listan como anexos. -->
-                        <t t-set="adicionales" t-value="doc.documentos_adicionales_reporte()"/>
-                        <t t-if="adicionales">
-                            <h3>Documentos adicionales</h3>
-                            <table class="table table-sm" style="width:100%; border-collapse:collapse;">
-                                <tbody>
-                                    <tr t-foreach="adicionales" t-as="adicional">
-                                        <td><strong t-esc="adicional['label']"/></td>
-                                        <td><span t-esc="adicional['nombre'] or ''"/></td>
-                                        <td><span t-esc="adicional['estado_label']"/></td>
-                                        <td><t t-if="not adicional['imagen']">Anexo: descargar desde el expediente</t></td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                            <t t-foreach="adicionales" t-as="adicional">
-                                <t t-if="adicional['imagen']">
-                                    <div class="image-block">
-                                        <h4 t-esc="adicional['label']"/>
-                                        <img t-att-src="doc.get_data_uri(adicional['field'])" style="width:100%; height:240mm; object-fit:contain; display:block;"/>
-                                    </div>
+                        <!-- Hoja de una sección con imágenes -->
+                        <t t-else="">
+                            <t t-set="sec" t-value="b['seccion']"/>
+                            <div class="sec-fija">
+                                <t t-call="adt_expedientes.adt_expediente_sec_h"><t t-set="continuacion" t-value="b['continuacion']"/></t>
+                            </div>
+                            <t t-if="b['items']">
+                                <t t-call="adt_expedientes.adt_expediente_grid">
+                                    <t t-set="items" t-value="b['items']"/>
+                                    <t t-set="fija" t-value="True"/>
                                 </t>
+                                <div class="datos-gap"/>
+                            </t>
+                            <t t-foreach="b['slots']" t-as="s">
+                                <div class="slot">
+                                    <div class="cap" t-esc="s['etiqueta']"/>
+                                    <table class="frame" t-attf-style="height: #{b['marco']}mm;">
+                                        <tr><td><img t-att-src="s['src']" t-attf-style="max-height: #{b['img']}mm;"/></td></tr>
+                                    </table>
+                                </div>
                             </t>
                         </t>
-
-                    </div>
-                </t>
+                    </t>
+                </div>
             </t>
         </t>
     </template>

@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ============================================================ formulario -->
+    <record id="crm_lead_view_form_adt" model="ir.ui.view">
+        <field name="name">crm.lead.form.adt</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+        <field name="arch" type="xml">
+            <field name="stage_id" position="before">
+                <button name="action_adt_simular" type="object" string="Simular"
+                        attrs="{'invisible': ['|', ('active', '=', False), ('type', '=', 'lead')]}"/>
+                <button name="action_adt_crear_cliente" type="object" string="Crear cliente"
+                        attrs="{'invisible': ['|', '|', ('partner_id', '!=', False), ('active', '=', False), ('type', '=', 'lead')]}"/>
+                <button name="action_adt_abrir_expediente" type="object" string="Expediente"
+                        attrs="{'invisible': ['|', ('active', '=', False), ('type', '=', 'lead')]}"/>
+            </field>
+
+            <div name="button_box" position="inside">
+                <button name="action_adt_ver_simulaciones" type="object" class="oe_stat_button"
+                        icon="fa-calculator" attrs="{'invisible': [('adt_simulacion_count', '=', 0)]}">
+                    <div class="o_stat_info">
+                        <field name="adt_simulacion_count" class="o_stat_value"/>
+                        <span class="o_stat_text">Simulaciones</span>
+                    </div>
+                </button>
+                <button name="action_adt_ver_sentinel" type="object" class="oe_stat_button"
+                        icon="fa-shield" attrs="{'invisible': [('adt_sentinel_estado', '=', 'sin_reporte')]}">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Sentinel</span>
+                        <field name="adt_sentinel_estado" class="o_stat_value" readonly="1"/>
+                    </div>
+                </button>
+                <button name="action_adt_abrir_expediente" type="object" class="oe_stat_button"
+                        icon="fa-folder-open" attrs="{'invisible': [('adt_expediente_id', '=', False)]}">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Expediente</span>
+                        <field name="adt_expediente_estado" class="o_stat_value"/>
+                    </div>
+                </button>
+                <button name="action_adt_ver_cuenta" type="object" class="oe_stat_button"
+                        icon="fa-money" attrs="{'invisible': [('adt_cuenta_id', '=', False)]}">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Cuenta</span>
+                        <field name="adt_cuenta_estado" class="o_stat_value"/>
+                    </div>
+                </button>
+            </div>
+
+            <div class="oe_title" position="before">
+                <div class="alert alert-warning mb-2" role="alert"
+                     attrs="{'invisible': [('adt_alerta_cliente', '=', False)]}">
+                    <i class="fa fa-exclamation-triangle" title="Aviso"/> <field name="adt_alerta_cliente" class="oe_inline"/>
+                </div>
+                <div class="alert alert-info mb-2" role="alert"
+                     attrs="{'invisible': [('adt_duplicado_id', '=', False)]}">
+                    <i class="fa fa-clone" title="Posible duplicado"/> Hay otra oportunidad abierta con el mismo documento o celular:
+                    <field name="adt_duplicado_id" class="oe_inline" readonly="1"/>
+                </div>
+            </div>
+
+            <xpath expr="//page[@name='internal_notes']" position="before">
+                <page string="Prospecto ADT" name="adt_prospecto" attrs="{'invisible': [('type', '=', 'lead')]}">
+                    <group>
+                        <group string="Identidad">
+                            <label for="adt_documento"/>
+                            <div class="o_row">
+                                <field name="adt_documento" placeholder="DNI o CE"/>
+                                <button name="action_adt_consultar_documento" type="object" string="Consultar"
+                                        class="btn-link" icon="fa-search"
+                                        attrs="{'invisible': [('adt_documento', '=', False)]}"/>
+                            </div>
+                            <field name="adt_tipo_documento"/>
+                            <field name="adt_nombres"/>
+                            <field name="adt_apellido_paterno"/>
+                            <field name="adt_apellido_materno"/>
+                        </group>
+                        <group string="Interés">
+                            <field name="adt_canal" required="1"/>
+                            <field name="adt_referido_por_id" attrs="{'invisible': [('adt_canal', '!=', 'referido')]}"/>
+                            <field name="adt_tipo_oportunidad"/>
+                            <field name="adt_perfil"/>
+                            <field name="adt_vehiculo_id" options="{'no_create': True}"/>
+                            <field name="adt_inicial_disponible"/>
+                            <field name="adt_ingreso_estimado"/>
+                        </group>
+                        <group string="Financiamiento">
+                            <field name="adt_sentinel_estado"/>
+                            <field name="adt_expediente_id"/>
+                            <field name="adt_cuenta_id"/>
+                            <field name="adt_seguimiento_id" attrs="{'invisible': [('adt_seguimiento_id', '=', False)]}"/>
+                        </group>
+                        <group string="Origen" attrs="{'invisible': [('adt_ref_externa', '=', False), ('adt_ip_origen', '=', False)]}">
+                            <field name="adt_ref_externa"/>
+                            <field name="adt_ip_origen"/>
+                        </group>
+                    </group>
+                    <field name="adt_simulacion_ids" readonly="1">
+                        <tree>
+                            <field name="name"/>
+                            <field name="fecha"/>
+                            <field name="vehicle_id"/>
+                            <field name="cuota_inicial"/>
+                            <field name="plazo_meses"/>
+                            <field name="frecuencia"/>
+                            <field name="cuota_mensual"/>
+                            <field name="cuota_semanal"/>
+                            <field name="cuota_diaria"/>
+                        </tree>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- ============================================================ kanban -->
+    <record id="crm_lead_view_kanban_adt" model="ir.ui.view">
+        <field name="name">crm.lead.kanban.adt</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_case_kanban_view_leads"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('o_kanban_record_subtitle')]" position="after">
+                <field name="adt_canal" invisible="1"/>
+                <field name="adt_sentinel_estado" invisible="1"/>
+                <div t-if="record.adt_vehiculo_id.raw_value" class="text-muted">
+                    <i class="fa fa-motorcycle" title="Moto de interés"/> <field name="adt_vehiculo_id"/>
+                </div>
+                <div>
+                    <span t-if="record.adt_canal.raw_value" class="badge badge-pill badge-light mr-1">
+                        <field name="adt_canal"/>
+                    </span>
+                    <span t-if="record.adt_sentinel_estado.raw_value == 'vigente'"
+                          class="badge badge-pill badge-success" title="Reporte Sentinel vigente">Sentinel</span>
+                    <span t-if="record.adt_sentinel_estado.raw_value == 'vencido'"
+                          class="badge badge-pill badge-warning" title="Reporte Sentinel vencido">Sentinel</span>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- ============================================================ lista -->
+    <record id="crm_lead_view_tree_adt" model="ir.ui.view">
+        <field name="name">crm.lead.tree.opportunity.adt</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_case_tree_view_oppor"/>
+        <field name="arch" type="xml">
+            <field name="name" position="after">
+                <field name="adt_documento" optional="show"/>
+                <field name="adt_canal" optional="show"/>
+                <field name="adt_tipo_oportunidad" optional="hide"/>
+                <field name="adt_vehiculo_id" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- ============================================================ búsqueda -->
+    <record id="crm_lead_view_search_adt" model="ir.ui.view">
+        <field name="name">crm.lead.search.opportunity.adt</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.view_crm_case_opportunities_filter"/>
+        <field name="arch" type="xml">
+            <field name="name" position="after">
+                <field name="adt_documento"/>
+                <field name="adt_celular" string="Celular"/>
+                <field name="adt_vehiculo_id"/>
+            </field>
+            <filter name="assigned_to_me" position="before">
+                <filter string="Clientes nuevos" name="adt_nuevos" domain="[('adt_tipo_oportunidad', '=', 'nueva')]"/>
+                <filter string="Recompra" name="adt_recompra" domain="[('adt_tipo_oportunidad', '=', 'recompra')]"/>
+                <separator/>
+                <filter string="Sin próxima acción" name="adt_sin_actividad" domain="[('activity_ids', '=', False), ('probability', '&lt;', 100)]"/>
+                <separator/>
+            </filter>
+            <filter name="salesperson" position="before">
+                <filter string="Canal" name="adt_group_canal" context="{'group_by': 'adt_canal'}"/>
+                <filter string="Tipo" name="adt_group_tipo" context="{'group_by': 'adt_tipo_oportunidad'}"/>
+                <filter string="Moto de interés" name="adt_group_vehiculo" context="{'group_by': 'adt_vehiculo_id'}"/>
+            </filter>
+        </field>
+    </record>
+</odoo>

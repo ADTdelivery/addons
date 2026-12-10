@@ -1010,16 +1010,23 @@ class AdtFlota360(models.AbstractModel):
     # Campos del contacto (res.partner) por grupo, en el orden del formulario de Contactos.
     # Los que no existen en la base (módulo no instalado) se omiten.
     CLIENTE_GRUPOS = [
-        ('Identificación', ['name', 'company_type', 'l10n_latam_identification_type_id', 'vat', 'document_number']),
-        ('Datos personales', ['nationality', 'marital_status', 'children_count', 'occupation']),
+        # Solo se muestra el documento; `vat` y el tipo (DNI/CE) se deducen de él.
+        ('Identificación', ['document_number', 'adt_doc_tipo', 'nombre_completo', 'apellido_paterno',
+                            'apellido_materno', 'nationality']),
+        ('Datos personales', ['marital_status', 'children_count', 'occupation']),
         ('Contacto', ['mobile', 'phone', 'email']),
-        # De lo general a lo particular: cada lista se filtra por la anterior.
-        ('Dirección', ['country_id', 'state_id', 'city_id', 'city', 'l10n_pe_district', 'street', 'street2', 'zip']),
+        # De lo general a lo particular: cada lista se filtra por la anterior. Provincia,
+        # departamento, país y ubigeo se completan desde el distrito.
+        ('Dirección', ['state_id', 'city_id', 'l10n_pe_district', 'street', 'street2']),
     ]
-    CLIENTE_ETIQUETAS = {'name': 'Nombre', 'vat': 'N° de documento', 'mobile': 'Celular', 'phone': 'Teléfono',
+    CLIENTE_ETIQUETAS = {'document_number': 'N° de documento (DNI o CE)', 'adt_doc_tipo': 'Tipo de documento',
+                         'nombre_completo': 'Nombres', 'apellido_paterno': 'Apellido paterno',
+                         'apellido_materno': 'Apellido materno', 'nationality': 'Nacionalidad',
+                         'mobile': 'Celular', 'phone': 'Teléfono',
                          'email': 'Correo', 'street': 'Dirección', 'street2': 'Referencia',
-                         'l10n_latam_identification_type_id': 'Tipo de documento', 'country_id': 'País',
                          'state_id': 'Departamento', 'city_id': 'Provincia', 'l10n_pe_district': 'Distrito'}
+    # Se muestran en "Datos del cliente" pero no se editan (se deducen).
+    CLIENTE_SOLO_LECTURA = {'adt_doc_tipo'}
 
     def _texto_campo(self, rec, nombre):
         campo = rec._fields[nombre]

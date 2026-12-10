@@ -30,6 +30,12 @@ class ResPartnerAddons(http.Controller):
 
     @http.route('/api/respartner/register', type='json', auth='none')
     def register(self, db,login,password,client):
+        # RETIRADO: los clientes se registran por el punto de entrada único
+        # (/adt/v1/clientes/crear). Solo responde mientras adt.clientes.api_legacy_activa = True;
+        # el modelo aplica igual las reglas de cliente (vat -> documento, tipo DNI/CE).
+        activa = request.env['ir.config_parameter'].sudo().get_param('adt.clientes.api_legacy_activa', 'False')
+        if str(activa).strip().lower() not in ('1', 'true', 'yes'):
+            return {'message': 'Servicio retirado: use /adt/v1/clientes/crear.', 'content': False}
         request.session.authenticate(db,login,password)
         data = request.env['res.partner'].sudo().create({
             'name' : client['name'],

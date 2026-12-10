@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'ADT Flota 360',
-    'version': '15.0.1.13.0',
+    'version': '15.0.1.16.0',
     'category': 'Human Resources/Fleet',
     'summary': 'Vista unificada del vehículo: buscador por placa, cliente o documento y estado de todos los módulos',
     'description': """
@@ -32,10 +32,23 @@ DNI/RUC o teléfono del cliente) y ver de un vistazo su estado en cada módulo:
   (cuotas vencidas → moras → cuotas futuras) y deja un informe por carga para cobranzas
   (qué se cobró en cuotas y mora, quién aún debe, problemas, notas y reintentos)
 * Expediente del cliente y sus documentos (adt_expedientes)
+* Recepción de expedientes: bandeja con los expedientes que suben las asesoras, solo dos
+  estados (Recepción y Aprobados), vista previa de imágenes y PDF y aprobación con
+  notificación push a la asesora
 * Planilla de pagos semanal, quincenal o mensual en dos bloques (sueldo fijo; básico y
   comisiones): el periodo se crea solo, se ajustan días, comisiones y descuentos y se paga a
   todos o uno por uno; adelantos y préstamos programados (en qué periodo y en cuántas
   partes), faltas, PDF del periodo y reportes por periodo, trabajador y concepto
+* Transferencia vehicular: clientes que terminaron (o están por terminar) de pagar hasta que la
+  moto queda a su nombre. Ciclo Por iniciar → Documentos → Levantamiento de garantía → Notaría →
+  SUNARP → Entrega → Completado, con responsable y fecha límite, checklist de documentos con
+  archivo (configurable y exigido por etapa), datos de notaría, SUNARP, GPS, gastos y entrega,
+  bitácora (notas, llamadas, WhatsApp, visitas), acciones masivas y PDF: ficha por cliente
+  (una o muchas) y hoja de tareas por responsable
+* CRM comercial (adt_crm): tablero de oportunidades por etapa (Nuevo → Contactado → Simulado →
+  Evaluación → Expediente → Aprobado) con arrastrar y soltar o en lista, indicadores del embudo,
+  filtros (sin contactar, estancadas, actividades vencidas), y ficha con datos del prospecto,
+  simulaciones, Sentinel, expediente y cuenta, actividades y bitácora
 
 Cada módulo es opcional: si no está instalado, su sección no se muestra.
 La ficha del vehículo se abre a pantalla completa con un menú por áreas
@@ -47,7 +60,7 @@ su cronograma. Los pagos de cuota, mora y varias cuotas usan popups JavaScript n
 con las validaciones y el registro contable de ADT Comercial.
     """,
     'author': 'CM Innovación',
-    'depends': ['base', 'web', 'bus', 'fleet', 'adt_comercial'],
+    'depends': ['base', 'web', 'bus', 'mail', 'fleet', 'adt_comercial', 'adt_clientes_extension'],
     'data': [
         'security/cartera_security.xml',
         'security/planilla_security.xml',
@@ -57,6 +70,10 @@ con las validaciones y el registro contable de ADT Comercial.
         'data/flota_360_gps_cron.xml',
         'views/flota_360_planilla_views.xml',
         'report/planilla_report.xml',
+        'data/flota_360_transferencias_data.xml',
+        'views/flota_360_transferencias_views.xml',
+        'report/transferencia_report.xml',
+        'views/flota_360_crm_views.xml',
     ],
     'assets': {
         'web.assets_backend': [
@@ -84,6 +101,12 @@ con las validaciones y el registro contable de ADT Comercial.
             'adt_flota_360/static/src/scss/flota_360_gps.scss',
             'adt_flota_360/static/src/js/flota_360_planilla.js',
             'adt_flota_360/static/src/scss/flota_360_planilla.scss',
+            'adt_flota_360/static/src/js/flota_360_expedientes.js',
+            'adt_flota_360/static/src/scss/flota_360_expedientes.scss',
+            'adt_flota_360/static/src/js/flota_360_transferencias.js',
+            'adt_flota_360/static/src/scss/flota_360_transferencias.scss',
+            'adt_flota_360/static/src/js/flota_360_crm.js',
+            'adt_flota_360/static/src/scss/flota_360_crm.scss',
         ],
         'web.assets_qweb': [
             'adt_flota_360/static/src/xml/flota_360.xml',
@@ -94,6 +117,9 @@ con las validaciones y el registro contable de ADT Comercial.
             'adt_flota_360/static/src/xml/flota_360_carga_cuotas.xml',
             'adt_flota_360/static/src/xml/flota_360_gps.xml',
             'adt_flota_360/static/src/xml/flota_360_planilla.xml',
+            'adt_flota_360/static/src/xml/flota_360_expedientes.xml',
+            'adt_flota_360/static/src/xml/flota_360_transferencias.xml',
+            'adt_flota_360/static/src/xml/flota_360_crm.xml',
         ],
     },
     'installable': True,

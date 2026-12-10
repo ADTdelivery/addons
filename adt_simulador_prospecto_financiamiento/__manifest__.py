@@ -1,6 +1,6 @@
 {
     'name': 'ADT Simulador de Financiamiento',
-    'version': '15.0.1.3.0',
+    'version': '15.0.1.4.0',
     'category': 'Sales',
     'summary': 'Simulador de cuotas (mensual, semanal y diaria) por vehículo financiable',
     'description': """
@@ -12,7 +12,7 @@ Simulador de cuotas TVS
 * API JSON para la app.
     """,
     'author': 'CM Innovación',
-    'depends': ['base', 'web'],
+    'depends': ['base', 'web', 'adt_clientes_extension'],
     'data': [
         'security/security.xml',
         'security/ir.model.access.csv',

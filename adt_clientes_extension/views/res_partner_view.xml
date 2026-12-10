@@ -44,12 +44,55 @@
 
             <xpath expr="//field[@name='category_id']" position="replace">
                 <field name="nationality"/>
-                <field name="document_number"/>
+                <field name="document_number"
+                       attrs="{'readonly': [('adt_doc_verificado', '=', True)]}"/>
+                <field name="adt_cliente" invisible="1"/>
+                <field name="adt_doc_tipo" attrs="{'invisible': [('adt_cliente', '=', False)]}"/>
+                <field name="adt_doc_verificado" attrs="{'invisible': [('adt_cliente', '=', False)]}"/>
+                <field name="adt_doc_fuente" attrs="{'invisible': [('adt_cliente', '=', False)]}"/>
+                <field name="adt_doc_verificado_fecha" attrs="{'invisible': [('adt_doc_verificado', '=', False)]}"/>
+                <field name="adt_doc_verificado_uid" attrs="{'invisible': [('adt_doc_verificado', '=', False)]}"/>
+                <field name="adt_faltantes" class="text-danger"
+                       attrs="{'invisible': ['|', ('adt_cliente', '=', False), ('adt_faltantes', '=', False)]}"/>
                 <field name="occupation"/>
                 <field name="marital_status"/>
                 <field name="children_count"/>
             </xpath>
 
+        </field>
+    </record>
+
+    <!-- Cliente ADT: el tipo de documento se deduce del número; nombres verificados bloqueados. -->
+    <record id="view_partner_form_adt_cliente_reglas" model="ir.ui.view">
+        <field name="name">res.partner.form.adt.cliente.reglas</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="contacto_addons.view_partner_form_nombre_completo"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='nombre_completo']" position="attributes">
+                <attribute name="attrs">{'readonly': [('adt_doc_verificado', '=', True)]}</attribute>
+            </xpath>
+            <xpath expr="//field[@name='apellido_paterno']" position="attributes">
+                <attribute name="attrs">{'readonly': [('adt_doc_verificado', '=', True)]}</attribute>
+            </xpath>
+            <xpath expr="//field[@name='apellido_materno']" position="attributes">
+                <attribute name="attrs">{'readonly': [('adt_doc_verificado', '=', True)]}</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_partner_form_adt_tipo_documento" model="ir.ui.view">
+        <field name="name">res.partner.form.adt.tipo.documento</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="priority">110</field>
+        <field name="arch" type="xml">
+            <!-- Para clientes ADT el tipo y el número salen de "Documento de identidad". -->
+            <xpath expr="//field[@name='l10n_latam_identification_type_id']" position="attributes">
+                <attribute name="attrs">{'readonly': ['|', ('parent_id', '!=', False), ('adt_cliente', '=', True)]}</attribute>
+            </xpath>
+            <xpath expr="//field[@name='l10n_latam_identification_type_id']/../field[@name='vat']" position="attributes">
+                <attribute name="attrs">{'readonly': ['|', ('parent_id', '!=', False), ('adt_cliente', '=', True)]}</attribute>
+            </xpath>
         </field>
     </record>
 

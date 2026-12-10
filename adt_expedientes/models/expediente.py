@@ -7,6 +7,27 @@ import logging
 _logger = logging.getLogger(__name__)
 
 
+# Vínculo de cada referencia con el cliente. Las claves originales (familiar, amigo,
+# colega, otro) se conservan para no romper expedientes existentes.
+VINCULOS_REFERENCIA = [
+    ('conyuge', 'Cónyuge / pareja'),
+    ('padre_madre', 'Padre / madre'),
+    ('hijo', 'Hijo(a)'),
+    ('hermano', 'Hermano(a)'),
+    ('tio', 'Tío(a)'),
+    ('primo', 'Primo(a)'),
+    ('suegro', 'Suegro(a)'),
+    ('cunado', 'Cuñado(a)'),
+    ('familiar', 'Otro familiar'),
+    ('amigo', 'Amigo(a)'),
+    ('vecino', 'Vecino(a)'),
+    ('colega', 'Compañero(a) de trabajo'),
+    ('jefe', 'Jefe / empleador'),
+    ('arrendador', 'Arrendador'),
+    ('otro', 'Otro'),
+]
+
+
 class AdtExpediente(models.Model):
     _name = 'adt.expediente'
     _description = 'Expediente'
@@ -316,40 +337,20 @@ class AdtExpediente(models.Model):
     # For each reference: name, phone, vínculo, two photos
     ref_1_name = fields.Char(string='Nombre')
     ref_1_phone = fields.Char(string='Teléfono')
-    ref_1_vinculo = fields.Selection([
-        ('familiar', 'Familiar'),
-        ('amigo', 'Amigo'),
-        ('colega', 'Colega'),
-        ('otro', 'Otro'),
-    ], string='Vínculo')
+    ref_1_vinculo = fields.Selection(VINCULOS_REFERENCIA, string='Vínculo')
 
 
     ref_2_name = fields.Char(string='Nombre')
     ref_2_phone = fields.Char(string='Teléfono')
-    ref_2_vinculo = fields.Selection([
-        ('familiar', 'Familiar'),
-        ('amigo', 'Amigo'),
-        ('colega', 'Colega'),
-        ('otro', 'Otro'),
-    ], string='Vínculo')
+    ref_2_vinculo = fields.Selection(VINCULOS_REFERENCIA, string='Vínculo')
 
     ref_3_name = fields.Char(string='Nombre')
     ref_3_phone = fields.Char(string='Teléfono')
-    ref_3_vinculo = fields.Selection([
-        ('familiar', 'Familiar'),
-        ('amigo', 'Amigo'),
-        ('colega', 'Colega'),
-        ('otro', 'Otro'),
-    ], string='Vínculo ')
+    ref_3_vinculo = fields.Selection(VINCULOS_REFERENCIA, string='Vínculo ')
 
     ref_4_name = fields.Char(string='Nombre')
     ref_4_phone = fields.Char(string=' Teléfono')
-    ref_4_vinculo = fields.Selection([
-        ('familiar', 'Familiar'),
-        ('amigo', 'Amigo'),
-        ('colega', 'Colega'),
-        ('otro', 'Otro'),
-    ], string='Vínculo')
+    ref_4_vinculo = fields.Selection(VINCULOS_REFERENCIA, string='Vínculo')
 
     # Single state for the whole references section
     estado_referencias = fields.Selection([
@@ -607,8 +608,46 @@ class AdtExpediente(models.Model):
             raise UserError('El expediente de %s se cargó en un solo archivo (PDF o Word): descarga ese archivo '
                             'en lugar de generar el PDF.' % ', '.join(cubiertos.mapped('cliente_id.name')))
 
+    # ======================
+    # UN CLIENTE, UNA ASESORA
+    # ======================
+    # Un cliente no puede tener a la vez expedientes en curso con dos asesoras distintas.
+    # "En curso" = todavía no se entregó ni se rechazó.
+    ESTADOS_EN_CURSO = ('por_revisar', 'incompleto_expediente', 'incompleto_fase_final', 'aprobado_sin_desembolso')
+
+    @api.model
+    def adt_en_curso_de_otra_asesora(self, cliente_id, asesora_id):
+        """Expediente en curso del cliente que pertenece a otra asesora (o vacío)."""
+        if not cliente_id:
+            return self.browse()
+        domain = [('cliente_id', '=', int(cliente_id)), ('state', 'in', self.ESTADOS_EN_CURSO)]
+        if asesora_id:
+            domain.append(('asesora_id', '!=', int(asesora_id)))
+        return self.sudo().search(domain, order='id desc', limit=1)
+
+    def adt_info_en_curso(self):
+        """Datos que la app muestra en el aviso de "Ya es cliente"."""
+        self.ensure_one()
+        return {
+            'id': self.id,
+            'codigo': 'OD-%04d' % self.id,
+            'estado': self.state,
+            'estado_label': dict(self._fields['state'].selection).get(self.state, self.state),
+            'asesora_id': self.asesora_id.id,
+            'asesora': self.asesora_id.name or '',
+        }
+
+    def adt_mensaje_bloqueo(self):
+        self.ensure_one()
+        return 'El cliente ya tiene el expediente %s en curso con %s. No se puede abrir otro hasta que se cierre.' % (
+            'OD-%04d' % self.id, self.asesora_id.name or 'otra asesora')
+
     @api.model_create_multi
     def create(self, vals_list):
+        for vals in vals_list:
+            otro = self.adt_en_curso_de_otra_asesora(vals.get('cliente_id'), vals.get('asesora_id'))
+            if otro:
+                raise UserError(otro.adt_mensaje_bloqueo())
         return super().create([self._marcar_documentos_adicionales(self._marcar_archivo_consolidado(v))
                                for v in vals_list])
 

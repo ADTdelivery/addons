@@ -376,6 +376,29 @@
                                 <field name="attachment_ids" widget="many2many_binary"/>
                             </group>
                         </page>
+                        <page string="Datos del firmante" attrs="{'invisible': [('firma_fecha', '=', False)]}">
+                            <p class="text-muted">Copia fija tomada al aprobar el crédito. Es lo que imprimen el contrato y el acta.</p>
+                            <group>
+                                <group>
+                                    <field name="firma_fecha"/>
+                                    <field name="firma_doc_tipo"/>
+                                    <field name="firma_doc_numero"/>
+                                    <field name="firma_doc_verificado"/>
+                                    <field name="firma_nombres"/>
+                                    <field name="firma_apellido_paterno"/>
+                                    <field name="firma_apellido_materno"/>
+                                    <field name="firma_celular"/>
+                                </group>
+                                <group>
+                                    <field name="firma_direccion"/>
+                                    <field name="firma_referencia"/>
+                                    <field name="firma_distrito"/>
+                                    <field name="firma_provincia"/>
+                                    <field name="firma_departamento"/>
+                                    <field name="firma_ubigeo"/>
+                                </group>
+                            </group>
+                        </page>
 
                     </notebook>
                 </sheet>

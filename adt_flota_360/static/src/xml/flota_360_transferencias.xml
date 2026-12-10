@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- Transferencia vehicular: indicadores, etapas, lista con selección masiva, ficha lateral
+         y modales. El contenido dinámico lo pinta el JS. -->
+    <t t-name="adt_flota_360.Transferencias">
+        <div class="o_action adt_ftr">
+            <header class="adt_ftr__top">
+                <div class="adt_ftr__titlebar">
+                    <span class="adt_ftr__title-icon"><i class="fa fa-exchange" aria-hidden="true"/></span>
+                    <div class="adt_ftr__title-text">
+                        <h1 class="adt_ftr__title">Transferencia vehicular</h1>
+                        <span class="adt_ftr__subtitle">Clientes que terminaron (o están por terminar) de pagar, hasta que la moto queda a su nombre</span>
+                    </div>
+                    <div class="adt_ftr__title-actions">
+                        <button type="button" class="adt_ftr__btn is-ghost d-none" data-action="config" title="Configuración">
+                            <i class="fa fa-cog" aria-hidden="true"/> Configuración
+                        </button>
+                        <button type="button" class="adt_ftr__icon-btn" data-action="recargar" title="Actualizar">
+                            <i class="fa fa-refresh" aria-hidden="true"/>
+                        </button>
+                    </div>
+                </div>
+                <div class="adt_ftr__kpis" data-ref="kpis"/>
+                <nav class="adt_ftr__stages" data-ref="etapas" role="tablist"/>
+                <div class="adt_ftr__toolbar">
+                    <div class="adt_ftr__search">
+                        <i class="fa fa-search adt_ftr__search-icon" aria-hidden="true"/>
+                        <input type="search" class="adt_ftr__search-input" data-ref="buscar" autocomplete="off"
+                               placeholder="Buscar cliente, DNI, teléfono, placa, chasis o crédito"/>
+                    </div>
+                    <select class="adt_ftr__select" data-ref="responsable" title="Responsable"/>
+                    <div class="adt_ftr__chips" data-ref="filtros"/>
+                    <span class="adt_ftr__spacer"/>
+                    <div class="adt_ftr__print" data-ref="imprimir"/>
+                </div>
+            </header>
+            <div class="adt_ftr__body">
+                <div class="adt_ftr__list" data-ref="lista"/>
+            </div>
+            <div class="adt_ftr__bulk" data-ref="bulk"/>
+            <div class="adt_ftr__drawer-wrap" data-ref="drawer"/>
+            <div class="adt_ftr__modal-wrap" data-ref="modal"/>
+        </div>
+    </t>
+
+</templates>

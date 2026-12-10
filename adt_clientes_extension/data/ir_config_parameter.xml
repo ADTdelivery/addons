@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Endpoints antiguos de creación/edición de clientes (app de ventas anterior,
+         /api/respartner/register). Mientras valga "True" siguen funcionando (con las reglas
+         del modelo aplicadas). Cambiar a "False" cuando la nueva versión de la app esté
+         publicada: desde entonces responden "Actualiza la app". -->
+    <record id="param_api_clientes_legacy" model="ir.config_parameter">
+        <field name="key">adt.clientes.api_legacy_activa</field>
+        <field name="value">True</field>
+    </record>
+    <record id="param_json_pe_url" model="ir.config_parameter">
+        <field name="key">adt.json_pe.url</field>
+        <field name="value">https://api.json.pe/api</field>
+    </record>
+</odoo>

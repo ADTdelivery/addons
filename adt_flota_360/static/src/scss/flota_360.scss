@@ -3707,3 +3707,20 @@ textarea.adt_f360__input { resize: vertical; }
     &.is-drop { border-color: var(--f3-primary); background: var(--f3-info-bg); }
     &.is-loading { opacity: .6; pointer-events: none; }
 }
+
+// Alta de cliente: documento + botón "Consultar" (RENIEC / Migraciones) en una fila.
+.adt_f360__doc-consulta {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+
+    > .adt_f360__input {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    > .adt_f360__btn {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+}

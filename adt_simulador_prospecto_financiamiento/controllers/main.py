@@ -4,6 +4,8 @@ from odoo import fields, http
 from odoo.exceptions import UserError, ValidationError
 from odoo.http import content_disposition, request
 
+from odoo.addons.adt_clientes_extension.models.res_partner import ClienteInvalido
+
 from ..models.calculo import FRECUENCIAS
 
 MENSAJE_SIMULACION = 'Simulación generada correctamente.'
@@ -50,37 +52,40 @@ class SimuladorFinanciamientoController(http.Controller):
         if len(texto) < 2:
             return _error('parametros_invalidos', 'Ingresa al menos 2 caracteres para buscar.')
         limite = self._limite(limite)
-        dominio = ['|', '|', '|',
-                   ('name', 'ilike', texto), ('vat', 'ilike', texto),
+        dominio = ['|', '|', '|', '|',
+                   ('name', 'ilike', texto), ('document_number', 'ilike', texto), ('vat', 'ilike', texto),
                    ('phone', 'ilike', texto), ('mobile', 'ilike', texto)]
         clientes = request.env['res.partner'].search(dominio, limit=limite, order='name')
         return {'ok': True, 'clientes': [self._cliente_dict(c) for c in clientes]}
 
     @http.route('/api/simulador/clientes/crear', type='json', auth='user', methods=['POST'])
-    def clientes_crear(self, nombre=None, documento=None, telefono=None, email=None, **kw):
-        """Registra un cliente nuevo y devuelve su id para relacionarlo a la simulación."""
+    def clientes_crear(self, documento=None, nombres=None, apellido_paterno=None, apellido_materno=None,
+                       celular=None, email=None, **kw):
+        """Registra un cliente con el punto de entrada único (mismas reglas que la app de ventas
+        y Flota 360): documento DNI/CE, nombres y ambos apellidos, y celular son obligatorios."""
         try:
-            nombre = self._texto(nombre, 'nombre', obligatorio=True)
-            documento = self._texto(documento, 'documento')
-            telefono = self._texto(telefono, 'telefono')
+            datos = {
+                'document_number': self._texto(documento, 'documento', obligatorio=True),
+                'nombre_completo': self._texto(nombres, 'nombres', obligatorio=True),
+                'apellido_paterno': self._texto(apellido_paterno, 'apellido_paterno', obligatorio=True),
+                'apellido_materno': self._texto(apellido_materno, 'apellido_materno', obligatorio=True),
+                'mobile': self._texto(celular, 'celular', obligatorio=True),
+            }
             email = self._texto(email, 'email')
-
-            if documento:
-                existente = request.env['res.partner'].search([('vat', '=', documento)], limit=1)
-                if existente:
-                    return _error('cliente_existente',
-                                  'Ya existe un cliente con ese documento.',
-                                  cliente=self._cliente_dict(existente))
+            if email:
+                datos['email'] = email
+            Partner = request.env['res.partner']
+            existente = Partner.sudo()._adt_buscar_duplicado(datos['document_number'].replace(' ', ''))
+            if existente:
+                return _error('cliente_existente', 'Ya existe un cliente con ese documento.',
+                              cliente=self._cliente_dict(existente))
             with request.env.cr.savepoint():
                 # sudo: los usuarios internos pueden no tener permiso de crear contactos.
-                cliente = request.env['res.partner'].sudo().create({
-                    'name': nombre,
-                    'vat': documento or False,
-                    'phone': telefono or False,
-                    'email': email or False,
-                })
+                cliente = Partner.sudo().adt_guardar_cliente(datos, usuario=request.env.user)
         except ApiError as e:
             return _error(e.codigo, e.mensaje, **e.extra)
+        except ClienteInvalido as e:
+            return _error('validacion', e.errores[0]['message'], campos=e.errores)
         except (UserError, ValidationError) as e:
             return _error('validacion', self._mensaje(e))
         return {'ok': True, 'mensaje': 'Cliente registrado correctamente.',
@@ -231,8 +236,11 @@ class SimuladorFinanciamientoController(http.Controller):
         return {
             'id': cliente.id,
             'nombre': cliente.name,
-            'documento': cliente.vat or None,
-            'telefono': cliente.phone or cliente.mobile or None,
+            'nombres': cliente.nombre_completo or None,
+            'apellido_paterno': cliente.apellido_paterno or None,
+            'apellido_materno': cliente.apellido_materno or None,
+            'documento': cliente.document_number or cliente.vat or None,
+            'telefono': cliente.mobile or cliente.phone or None,
             'email': cliente.email or None,
         }
 

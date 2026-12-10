@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_financing_simulation_wizard_form_adt_crm" model="ir.ui.view">
+        <field name="name">financing.simulation.wizard.form.adt_crm</field>
+        <field name="model">financing.simulation.wizard</field>
+        <field name="inherit_id" ref="adt_simulador_prospecto_financiamiento.view_financing_simulation_wizard_form"/>
+        <field name="arch" type="xml">
+            <field name="partner_id" position="after">
+                <field name="lead_id" options="{'no_create': True}"
+                       attrs="{'invisible': [('lead_id', '=', False)]}" readonly="1" force_save="1"/>
+            </field>
+        </field>
+    </record>
+</odoo>

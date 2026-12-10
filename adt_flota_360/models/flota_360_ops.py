@@ -88,7 +88,7 @@ VEHICULO_DOCUMENTOS = [
 OPCIONES_MODELOS = {
     'res.partner': [],
     'res.country': [],
-    'res.country.state': [],
+    'res.country.state': [('country_id.code', '=', 'PE')],
     'res.city': [],
     'l10n_pe.res.city.district': [],
     'l10n_latam.identification.type': [],
@@ -326,10 +326,12 @@ class AdtFlota360Ops(models.AbstractModel):
 
     # Ayudas de escritura del formulario del cliente.
     CLIENTE_PLACEHOLDERS = {
-        'name': 'Nombres y apellidos o razón social', 'vat': 'Ej. 45879632', 'document_number': 'Ej. 45879632',
+        'document_number': 'DNI (8 dígitos) o CE (9 a 12)', 'nombre_completo': 'Ej. Juan Carlos',
+        'apellido_paterno': 'Ej. Pérez', 'apellido_materno': 'Ej. Gómez',
         'mobile': '9XX XXX XXX', 'phone': 'Ej. 01 234 5678', 'email': 'correo@ejemplo.com',
-        'street': 'Av., calle o jirón y número', 'street2': 'Cerca de…, frente a…', 'zip': 'Ej. 15001',
+        'street': 'Av., calle o jirón, número, Mz/Lt, urbanización', 'street2': 'Cerca de…, frente a…',
     }
+    CLIENTE_OBLIGATORIOS = {'document_number', 'nombre_completo', 'apellido_paterno', 'apellido_materno', 'mobile'}
 
     def _form_cliente(self, v, res_id, params):
         # Mismos campos y grupos que se muestran en Datos del cliente (CLIENTE_GRUPOS).
@@ -337,20 +339,16 @@ class AdtFlota360Ops(models.AbstractModel):
         rec = P.browse(res_id).exists() if res_id else P
         if res_id and not rec:
             raise UserError(_('El cliente ya no existe.'))
-        # Selectores encadenados: cada lista se filtra por el valor elegido arriba.
-        filtros = {'state_id': {'country_id': 'country_id'}, 'city_id': {'state_id': 'state_id'},
-                   'l10n_pe_district': {'city_id': 'city_id'}}
-        completos = {'name', 'street', 'street2', 'email'}
+        # Selectores encadenados: departamento -> provincia -> distrito.
+        filtros = {'city_id': {'state_id': 'state_id'}, 'l10n_pe_district': {'city_id': 'city_id'}}
+        completos = {'street', 'street2', 'email'}
         tipos_texto = {'email': 'email', 'mobile': 'tel', 'phone': 'tel'}
+        verificado = bool(rec and rec.adt_doc_verificado)
         secciones = []
         for titulo, nombres in self.CLIENTE_GRUPOS:
             campos = []
             for n in nombres:
-                if n == 'city' and 'city_id' in P._fields:
-                    continue
-                # Un solo campo para el documento: `vat` (el que leen la cuenta y el cronograma); al guardar
-                # se copia a `document_number`. Con los dos visibles se llenaba uno y el otro quedaba vacío.
-                if n == 'document_number' and 'vat' in P._fields:
+                if n in self.CLIENTE_SOLO_LECTURA or n not in P._fields:
                     continue
                 extra = {'label': self.CLIENTE_ETIQUETAS[n]} if n in self.CLIENTE_ETIQUETAS else {}
                 if n in filtros:
@@ -361,84 +359,39 @@ class AdtFlota360Ops(models.AbstractModel):
                     extra['placeholder'] = self.CLIENTE_PLACEHOLDERS[n]
                 if n in tipos_texto:
                     extra['input'] = tipos_texto[n]
-                if n == 'company_type':
-                    extra.update(segmentado=True, required=True, col=2)
-                if n in ('name', 'vat'):
+                if n in self.CLIENTE_OBLIGATORIOS:
                     extra['required'] = True
+                if n == 'document_number' and not rec:
+                    extra['consultar'] = True
+                if verificado and n in ('document_number', 'nombre_completo', 'apellido_paterno', 'apellido_materno'):
+                    extra['readonly'] = True
                 campos.append(self._campo_spec(P, n, **extra))
             secciones.append((titulo, campos))
         if rec:
             return rec, secciones, {}, {}, _('Editar cliente'), rec.display_name
 
-        defaults = {'company_type': 'person'}
-        if params.get('nombre'):
-            defaults['name'] = params['nombre']
-        peru = self.env.ref('base.pe', raise_if_not_found=False)
-        if peru:
-            defaults['country_id'] = [peru.id, peru.display_name]
-        tipo_dni = self.env.ref('l10n_pe.it_DNI', raise_if_not_found=False)
-        if tipo_dni and 'l10n_latam_identification_type_id' in P._fields:
-            defaults['l10n_latam_identification_type_id'] = [tipo_dni.id, tipo_dni.display_name]
-        ayuda = _('Se registrará en Contactos.') + (
+        defaults = {}
+        termino = re.sub(r'\s', '', params.get('nombre') or '')
+        if termino.isdigit():
+            defaults['document_number'] = termino
+        ayuda = _('Primero consulta el DNI o CE: los nombres se completan con RENIEC / Migraciones.') + (
             ' ' + _('Al guardarlo volverás al crédito para asociarlo.') if params.get('credito') else '')
         return P, secciones, defaults, {}, _('Nuevo cliente'), ayuda
 
-    # Largo exigido por tipo de documento (código SUNAT del tipo): DNI 8 dígitos, RUC 11.
-    DOCUMENTO_DIGITOS = {'1': (8, 'DNI'), '6': (11, 'RUC')}
-
-    def _normalizar_cliente(self, vals, rec=None):
-        """Limpia el documento y lo copia entre `vat` y `document_number`.
-
-        El formulario muestra los dos campos, pero solo `document_number` es obligatorio y la cuenta
-        (cronograma, reportes) lee `vat`: si se llenaba uno solo, el DNI "no se guardaba" en el crédito."""
-        P = self.env['res.partner']
-        campos = [n for n in ('vat', 'document_number') if n in P._fields]
-        for n in campos:
-            if isinstance(vals.get(n), str):
-                vals[n] = vals[n].strip() or False
-
-        def actual(n):
-            if n in vals:
-                return vals[n]
-            return rec[n] if rec else False
-
-        if len(campos) == 2:
-            vat, doc = actual('vat'), actual('document_number')
-            if vat and not doc:
-                vals['document_number'] = vat
-            elif doc and not vat:
-                vals['vat'] = doc
-            elif vat and doc and vat != doc:
-                raise ValidationError(_('El N° de documento (%s) y el Documento de identidad (%s) no coinciden. '
-                                        'Deben ser el mismo número.') % (vat, doc))
-
-        documento = actual('vat') or actual('document_number')
-        tipo_id = actual('l10n_latam_identification_type_id')
-        if documento and tipo_id and 'l10n_latam_identification_type_id' in P._fields:
-            tipo = self.env['l10n_latam.identification.type'].browse(
-                tipo_id.id if hasattr(tipo_id, 'id') else int(tipo_id)).exists()
-            regla = self.DOCUMENTO_DIGITOS.get(getattr(tipo, 'l10n_pe_vat_code', None) or '')
-            if regla and not re.fullmatch(r'\d{%d}' % regla[0], documento):
-                raise ValidationError(_('El %s debe tener exactamente %s dígitos (ingresaste «%s»).')
-                                      % (regla[1], regla[0], documento))
-        return vals
-
-    def _validar_cliente_duplicado(self, valores, rec=None):
-        """Evita duplicar un cliente que ya existe con el mismo documento (activo o archivado).
-        Compara contra `vat` y `document_number`, y al editar excluye al propio cliente."""
-        P = self.env['res.partner'].with_context(active_test=False)
-        documentos = {(valores.get(n) or '').strip() for n in ('vat', 'document_number')
-                      if isinstance(valores.get(n), str)} - {''}
-        campos = [n for n in ('vat', 'document_number') if n in P._fields]
-        for documento in documentos:
-            dominio = expression.OR([[(n, '=', documento)] for n in campos])
-            if rec:
-                dominio = expression.AND([dominio, [('id', '!=', rec.id)]])
-            existente = P.search(dominio, limit=1)
-            if existente:
-                archivado = '' if existente.active else _(' (archivado en Contactos)')
-                raise ValidationError(_('Ya existe un cliente con el documento %s: %s%s. Búscalo y elígelo en '
-                                        'lugar de registrarlo de nuevo.') % (documento, existente.display_name, archivado))
+    @api.model
+    def consultar_documento(self, documento):
+        """Paso 1 del alta de cliente: consulta el DNI/CE y devuelve lo que se prellena
+        (con los selectores de ubicación en el formato [id, nombre] del formulario)."""
+        res = self.env['res.partner'].adt_consultar_documento(documento)
+        if res.get('ubigeo'):
+            d = self.env['l10n_pe.res.city.district'].search([('code', '=', res['ubigeo'])], limit=1)
+            if d:
+                res['m2o'] = {
+                    'state_id': [d.city_id.state_id.id, d.city_id.state_id.display_name],
+                    'city_id': [d.city_id.id, d.city_id.display_name],
+                    'l10n_pe_district': [d.id, d.display_name],
+                }
+        return res
 
     def _verificar_guardado(self, rec, vals, etiquetas=None):
         """Vuelve a leer el registro desde la base y confirma que cada dato enviado quedó guardado.
@@ -539,9 +492,9 @@ class AdtFlota360Ops(models.AbstractModel):
                         if c['type'] == 'selection' and c['name'] == 'cuenta_id' and valor:
                             valor = valor[0]
                         valores[c['name']] = valor
-            # Clientes antiguos con el documento solo en `document_number`: se muestra en el campo visible.
-            if clave == 'cliente' and not valores.get('vat') and 'document_number' in rec._fields:
-                valores['vat'] = rec.document_number or False
+            # Clientes antiguos con el documento solo en `vat`: se muestra en el único campo visible.
+            if clave == 'cliente' and not valores.get('document_number'):
+                valores['document_number'] = rec.vat or False
         return {
             'clave': clave,
             'res_id': rec.id if rec else False,
@@ -551,6 +504,8 @@ class AdtFlota360Ops(models.AbstractModel):
             'valores': valores,
             # Formularios largos: panel lateral en vez de ventana centrada.
             'lateral': clave in FORMULARIOS_LATERALES,
+            # Alta de cliente: primero se consulta el documento, luego se habilita el resto.
+            'consultar_documento': clave == 'cliente' and not (rec and rec.id),
         }
 
     @api.model
@@ -602,9 +557,11 @@ class AdtFlota360Ops(models.AbstractModel):
             vals['partner_id'] = cuenta.partner_id.id
         nuevo = not (rec is not None and rec.id)
         if clave == 'cliente':
-            existente = None if nuevo else rec
-            self._normalizar_cliente(vals, existente)
-            self._validar_cliente_duplicado(vals, existente)
+            # Un solo punto de entrada: mismas reglas que la app y el simulador.
+            rec = self.env['res.partner'].adt_guardar_cliente(vals, partner_id=None if nuevo else rec.id)
+            self._verificar_guardado(rec, {k: v for k, v in vals.items() if k not in ('state_id', 'city_id')},
+                                     {n: c['label'] for n, c in permitidos.items()})
+            return {'id': rec.id, 'nombre': rec.display_name}
         if not nuevo:
             rec.write(vals)
         else:
@@ -613,9 +570,6 @@ class AdtFlota360Ops(models.AbstractModel):
             nuevos = self._crear_adjuntos(rec, archivos)
             if nuevos:
                 rec.write({nombre: [(4, a) for a in nuevos]})
-        if clave == 'cliente':
-            # Guardar, volver a leer y confirmar: ningún dato del contacto se pierde en silencio.
-            self._verificar_guardado(rec, vals, {n: c['label'] for n, c in permitidos.items()})
         return {'id': rec.id, 'nombre': rec.display_name}
 
     def _crear_adjuntos(self, rec, archivos):
@@ -983,13 +937,12 @@ class AdtFlota360Ops(models.AbstractModel):
         p = self.env['res.partner'].browse(partner_id).exists()
         if not p:
             raise UserError(_('El cliente ya no existe.'))
-        documento = p.vat or (p.document_number if 'document_number' in p._fields else '') or ''
+        documento = p.document_number or p.vat or ''
         avisos = []
-        # El cronograma y los reportes de la cuenta toman estos datos del contacto.
-        faltan = [etiqueta for etiqueta, valor in ((_('N° de documento'), p.vat), (_('celular o teléfono'), p.mobile or p.phone),
-                                                    (_('dirección'), p.street)) if not valor]
+        # Lo mismo que exige la aprobación: sin esto el crédito no se aprueba ni se imprime el contrato.
+        faltan = p.adt_faltantes_lista()
         if faltan:
-            avisos.append(_('Al cliente le falta: %s. Complétalo en Contactos para que aparezca en el cronograma.')
+            avisos.append(_('Al cliente le falta: %s. Complétalo (Editar datos) antes de aprobar el crédito.')
                           % ', '.join(faltan))
         Cuenta = self._modelo('adt.comercial.cuentas', 'vehiculo_id')
         if Cuenta is not None:

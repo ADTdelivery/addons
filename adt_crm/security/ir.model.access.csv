@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_adt_crm_webhook_log_manager,adt.crm.webhook.log manager,model_adt_crm_webhook_log,sales_team.group_sale_manager,1,0,0,0
+access_adt_crm_webhook_log_system,adt.crm.webhook.log system,model_adt_crm_webhook_log,base.group_system,1,1,1,1

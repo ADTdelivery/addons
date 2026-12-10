@@ -31,7 +31,78 @@ class ADTComercialCuentas(models.Model):
         ] , default = "new" , string = "Asignado" , tracking = 1)
 
 
+    # --- Copia fija de los datos del firmante (se toma al aprobar el crédito) ----------
+    # Los documentos firmables leen esta copia: si después cambian los datos del contacto,
+    # un contrato reimpreso sigue mostrando lo que se firmó.
+    firma_fecha = fields.Datetime(string='Datos del firmante tomados el', readonly=True, copy=False)
+    firma_doc_tipo = fields.Selection([('DNI', 'DNI'), ('CE', 'Carnet de Extranjería')],
+                                      string='Tipo de documento', readonly=True, copy=False)
+    firma_doc_numero = fields.Char(string='N° de documento', readonly=True, copy=False)
+    firma_doc_verificado = fields.Boolean(string='Documento verificado', readonly=True, copy=False)
+    firma_nombres = fields.Char(string='Nombres', readonly=True, copy=False)
+    firma_apellido_paterno = fields.Char(string='Apellido paterno', readonly=True, copy=False)
+    firma_apellido_materno = fields.Char(string='Apellido materno', readonly=True, copy=False)
+    firma_direccion = fields.Char(string='Dirección', readonly=True, copy=False)
+    firma_referencia = fields.Char(string='Referencia', readonly=True, copy=False)
+    firma_distrito = fields.Char(string='Distrito', readonly=True, copy=False)
+    firma_provincia = fields.Char(string='Provincia', readonly=True, copy=False)
+    firma_departamento = fields.Char(string='Departamento', readonly=True, copy=False)
+    firma_ubigeo = fields.Char(string='Ubigeo', readonly=True, copy=False)
+    firma_celular = fields.Char(string='Celular', readonly=True, copy=False)
+
+    def _adt_tomar_datos_firmante(self):
+        """Valida al cliente (bloquea si falta algo) y guarda la copia fija."""
+        for cuenta in self:
+            datos = cuenta.partner_id.adt_datos_legales()
+            cuenta.write({
+                'firma_fecha': fields.Datetime.now(),
+                'firma_doc_tipo': datos['doc_tipo'],
+                'firma_doc_numero': datos['doc_numero'],
+                'firma_doc_verificado': datos['doc_verificado'],
+                'firma_nombres': datos['nombres'],
+                'firma_apellido_paterno': datos['apellido_paterno'],
+                'firma_apellido_materno': datos['apellido_materno'],
+                'firma_direccion': datos['direccion'],
+                'firma_referencia': datos['referencia'] or False,
+                'firma_distrito': datos['distrito'],
+                'firma_provincia': datos['provincia'],
+                'firma_departamento': datos['departamento'],
+                'firma_ubigeo': datos['ubigeo'],
+                'firma_celular': datos['celular'],
+            })
+
+    def _adt_datos_firmante(self):
+        """Datos del firmante para imprimir: la copia fija si existe; si no (cuentas aprobadas
+        antes de existir la copia), los datos actuales del contacto, solo si están completos."""
+        self.ensure_one()
+        if not self.firma_fecha:
+            return self.partner_id.adt_datos_legales()
+        es_ce = self.firma_doc_tipo == 'CE'
+        partes = [self.firma_direccion, self.firma_distrito, self.firma_provincia, self.firma_departamento]
+        return {
+            'doc_tipo': self.firma_doc_tipo,
+            'doc_tipo_puntos': 'C.E.' if es_ce else 'D.N.I.',
+            'doc_tipo_nombre': 'Carnet de Extranjería' if es_ce else 'Documento Nacional de Identidad',
+            'doc_numero': self.firma_doc_numero,
+            'nombres': self.firma_nombres,
+            'apellido_paterno': self.firma_apellido_paterno,
+            'apellido_materno': self.firma_apellido_materno,
+            'nombre_completo': ' '.join(filter(None, [self.firma_nombres, self.firma_apellido_paterno,
+                                                      self.firma_apellido_materno])),
+            'direccion': self.firma_direccion,
+            'referencia': self.firma_referencia or '',
+            'distrito': self.firma_distrito,
+            'provincia': self.firma_provincia,
+            'departamento': self.firma_departamento,
+            'ubigeo': self.firma_ubigeo,
+            'direccion_completa': ', '.join(p for p in partes if p),
+            'celular': self.firma_celular,
+            'doc_verificado': self.firma_doc_verificado,
+        }
+
     def aprobar_cuenta(self):
+        # Sin datos completos del cliente no se aprueba: el contrato no puede salir en blanco.
+        self._adt_tomar_datos_firmante()
         for cuenta in self:
             cuenta.write({'state': 'en_curso',
                           'reference_no': self.env['ir.sequence'].next_by_code('comercial.cuentas')})

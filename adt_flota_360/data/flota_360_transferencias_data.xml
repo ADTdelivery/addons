@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="seq_transferencia" model="ir.sequence">
+            <field name="name">Transferencia vehicular</field>
+            <field name="code">adt.flota360.transferencia</field>
+            <field name="prefix">TRF-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+
+        <!-- Checklist por defecto de cada gestión. «etapa_requerida»: el documento debe estar
+             recibido (o «No aplica») para poder entrar a esa etapa. Se edita desde la configuración. -->
+        <record id="tr_tipo_dni" model="adt.flota360.transferencia.tipo">
+            <field name="name">Copia de DNI del cliente</field><field name="codigo">dni</field>
+            <field name="sequence">10</field><field name="etapa_requerida">levantamiento</field>
+            <field name="descripcion">Vigente, por ambos lados</field>
+        </record>
+        <record id="tr_tipo_contrato" model="adt.flota360.transferencia.tipo">
+            <field name="name">Contrato de alquiler-venta firmado</field><field name="codigo">contrato</field>
+            <field name="sequence">20</field><field name="etapa_requerida">levantamiento</field>
+        </record>
+        <record id="tr_tipo_pagos" model="adt.flota360.transferencia.tipo">
+            <field name="name">Constancia de cronograma cancelado</field><field name="codigo">pagos</field>
+            <field name="sequence">30</field><field name="etapa_requerida">levantamiento</field>
+            <field name="descripcion">Cronograma con todas las cuotas y moras pagadas</field>
+        </record>
+        <record id="tr_tipo_no_adeudo" model="adt.flota360.transferencia.tipo">
+            <field name="name">Carta de no adeudo</field><field name="codigo">no_adeudo</field>
+            <field name="sequence">40</field><field name="etapa_requerida">notaria</field>
+        </record>
+        <record id="tr_tipo_levantamiento" model="adt.flota360.transferencia.tipo">
+            <field name="name">Levantamiento de garantía mobiliaria</field><field name="codigo">levantamiento</field>
+            <field name="sequence">50</field><field name="etapa_requerida">notaria</field>
+            <field name="descripcion">Emitido por la financiera / inscrito en SUNARP</field>
+        </record>
+        <record id="tr_tipo_tive" model="adt.flota360.transferencia.tipo">
+            <field name="name">Tarjeta de identificación vehicular actual</field><field name="codigo">tive</field>
+            <field name="sequence">60</field><field name="etapa_requerida">notaria</field>
+        </record>
+        <record id="tr_tipo_gps" model="adt.flota360.transferencia.tipo">
+            <field name="name">Acta de devolución del GPS</field><field name="codigo">gps</field>
+            <field name="sequence">70</field><field name="etapa_requerida">notaria</field>
+        </record>
+        <record id="tr_tipo_gastos" model="adt.flota360.transferencia.tipo">
+            <field name="name">Comprobante de pago de gastos notariales</field><field name="codigo">gastos</field>
+            <field name="sequence">80</field><field name="etapa_requerida">notaria</field>
+        </record>
+        <record id="tr_tipo_acta" model="adt.flota360.transferencia.tipo">
+            <field name="name">Acta notarial de transferencia</field><field name="codigo">acta</field>
+            <field name="sequence">90</field><field name="etapa_requerida">sunarp</field>
+        </record>
+        <record id="tr_tipo_tive_nueva" model="adt.flota360.transferencia.tipo">
+            <field name="name">Nueva tarjeta a nombre del cliente</field><field name="codigo">tive_nueva</field>
+            <field name="sequence">100</field><field name="etapa_requerida">entrega</field>
+        </record>
+        <record id="tr_tipo_acta_entrega" model="adt.flota360.transferencia.tipo">
+            <field name="name">Cargo de entrega firmado por el cliente</field><field name="codigo">cargo</field>
+            <field name="sequence">110</field><field name="etapa_requerida">completado</field>
+        </record>
+    </data>
+</odoo>

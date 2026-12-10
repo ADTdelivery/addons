@@ -1,10 +1,10 @@
 {
     'name': 'ADT Comercial',
-    'version': '15.0.1.5.0',
+    'version': '15.0.1.6.0',
     'author': 'Bigodoo',
     'maintainer': 'Bigodoo',
     'depends': [
-        'base','sale', 'account', 'fleet','sms','mail','report_xlsx','adt_papeletas','contacto_addons'
+        'base','sale', 'account', 'fleet','sms','mail','report_xlsx','adt_papeletas','contacto_addons','adt_clientes_extension'
     ],
     'data': [
         'data/sequences.xml',

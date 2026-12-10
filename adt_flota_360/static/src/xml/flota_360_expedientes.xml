@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- Recepción de expedientes: bandeja (Recepción / Aprobados) y detalle con vista previa.
+         La lista, el detalle, el visor y el modal los pinta el JS. -->
+    <t t-name="adt_flota_360.Expedientes">
+        <div class="o_action adt_fex">
+            <header class="adt_fex__top">
+                <div class="adt_fex__titlebar">
+                    <span class="adt_fex__title-icon"><i class="fa fa-folder-open" aria-hidden="true"/></span>
+                    <div>
+                        <h1 class="adt_fex__title">Recepción de expedientes</h1>
+                        <span class="adt_fex__subtitle">Expedientes que suben las asesoras desde la app</span>
+                    </div>
+                    <span class="adt_fex__today" data-ref="hoy"/>
+                </div>
+                <div class="adt_fex__toolbar">
+                    <div class="adt_fex__tabs" role="tablist">
+                        <button type="button" class="adt_fex__tab is-active" role="tab" data-vista="recepcion">
+                            <i class="fa fa-inbox" aria-hidden="true"/> Recepción <span class="adt_fex__tab-count"/>
+                        </button>
+                        <button type="button" class="adt_fex__tab" role="tab" data-vista="aprobados">
+                            <i class="fa fa-check-circle-o" aria-hidden="true"/> Aprobados <span class="adt_fex__tab-count"/>
+                        </button>
+                    </div>
+                    <div class="adt_fex__search">
+                        <i class="fa fa-search adt_fex__search-icon" aria-hidden="true"/>
+                        <input type="search" class="adt_fex__search-input" data-ref="buscar" autocomplete="off"
+                               placeholder="Buscar por cliente, DNI, teléfono, asesora o placa"/>
+                        <button type="button" class="adt_fex__search-clear d-none" data-action="limpiar" title="Limpiar">
+                            <i class="fa fa-times" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <button type="button" class="adt_fex__icon-btn" data-action="recargar" title="Actualizar">
+                        <i class="fa fa-refresh" aria-hidden="true"/>
+                    </button>
+                </div>
+            </header>
+            <div class="adt_fex__body">
+                <aside class="adt_fex__list" data-ref="lista"/>
+                <main class="adt_fex__detail" data-ref="detalle"/>
+            </div>
+            <div class="adt_fex__visor-wrap" data-ref="visor"/>
+            <div class="adt_fex__modal-wrap" data-ref="modal"/>
+        </div>
+    </t>
+
+</templates>

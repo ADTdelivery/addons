@@ -254,6 +254,7 @@ odoo.define('adt_flota_360.Flota360', function (require) {
             'click [data-modal-close]': '_cerrarModal',
             'submit [data-ref="modal"] form': '_onSubmitModal',
             'click [data-guardar]': '_onSubmitModal',
+            'click [data-consultar-doc]': '_onConsultarDocumento',
             'input [data-campo]': '_onCampo',
             'change [data-campo]': '_onCampo',
             'focusout [data-campo]': '_onCampoBlur',
@@ -2869,7 +2870,8 @@ odoo.define('adt_flota_360.Flota360', function (require) {
             var id = 'f360_' + c.name;
             var req = c.required ? ' required="required" aria-required="true"' : '';
             var ph = c.placeholder ? ' placeholder="' + esc(c.placeholder) + '"' : '';
-            var attrs = ' id="' + id + '" name="' + c.name + '" data-campo="' + c.name + '" aria-describedby="' + id + '_err"' + req;
+            var attrs = ' id="' + id + '" name="' + c.name + '" data-campo="' + c.name + '" aria-describedby="' + id + '_err"' + req +
+                (c.readonly ? ' readonly="readonly"' : '');
             var control;
             switch (c.type) {
                 case 'text':
@@ -2928,6 +2930,13 @@ odoo.define('adt_flota_360.Flota360', function (require) {
                 default:
                     control = '<input type="' + (c.input || 'text') + '" class="adt_f360__input"' + attrs + ph +
                         (c.input === 'tel' ? ' inputmode="tel"' : '') + ' value="' + esc(valor || '') + '"/>';
+                    // Documento: primero se consulta (RENIEC / Migraciones) y luego se habilita el resto.
+                    if (c.consultar && !c.readonly) {
+                        control = '<div class="adt_f360__doc-consulta">' + control +
+                            '<button type="button" class="adt_f360__btn is-primary" data-consultar-doc>' +
+                            '<i class="fa fa-search" aria-hidden="true"></i><span>Consultar</span></button></div>' +
+                            '<span class="adt_f360__help" data-ref="consulta-estado"></span>';
+                    }
             }
             return '<div class="adt_f360__field' + (c.col === 2 ? ' is-full' : '') + '" data-campo-wrap="' + c.name + '">' +
                 '<label for="' + id + '" id="' + id + '_lbl">' + esc(c.label) + (c.required ? ' <span class="adt_f360__req" aria-hidden="true">*</span>' : '') + '</label>' +
@@ -2944,6 +2953,26 @@ odoo.define('adt_flota_360.Flota360', function (require) {
                 return;
             }
             var $modal = this._ref('modal');
+            // Alta de cliente: hasta consultar el documento solo se ve ese campo.
+            var bloqueado = m.spec.consultar_documento && !(m.consulta && m.consulta.documento === String(m.valores.document_number || '').replace(/\s/g, ''));
+            if (m.spec.consultar_documento) {
+                $modal.find('[data-campo-wrap]').each(function () {
+                    var n = this.getAttribute('data-campo-wrap');
+                    $(this).toggleClass('d-none', bloqueado && n !== 'document_number');
+                });
+                $modal.find('[data-fsec]').each(function (i) {
+                    $(this).toggleClass('d-none', bloqueado && i > 0);
+                });
+                $modal.find('[data-guardar]').prop('disabled', bloqueado);
+                // Nombres de RENIEC / Migraciones: no se editan.
+                var verificados = !bloqueado && m.consulta && m.consulta.estado === 'encontrado';
+                ['nombre_completo', 'apellido_paterno', 'apellido_materno'].forEach(function (n) {
+                    $modal.find('[data-campo="' + n + '"]').prop('readOnly', !!verificados);
+                });
+                if (bloqueado) {
+                    return;
+                }
+            }
             m.spec.secciones.forEach(function (sec) {
                 sec.campos.forEach(function (c) {
                     if (c.visible) {
@@ -2972,10 +3001,10 @@ odoo.define('adt_flota_360.Flota360', function (require) {
             var $prev = this._ref('fpreview');
             if ($prev.length) {
                 var v = m.valores;
-                var nombre = (v.name || '').trim();
+                var nombre = (v.name || [v.nombre_completo, v.apellido_paterno, v.apellido_materno].filter(Boolean).join(' ')).trim();
                 var iniciales = nombre.split(/\s+/).filter(Boolean).slice(0, 2).map(function (p) { return p[0]; }).join('').toUpperCase();
                 var empresa = v.company_type === 'company';
-                var dato = [v.vat || v.document_number, v.mobile || v.phone].filter(Boolean).map(esc).join(' · ');
+                var dato = [v.document_number || v.vat, v.mobile || v.phone].filter(Boolean).map(esc).join(' · ');
                 $prev.html('<span class="adt_f360__avatar' + (empresa ? ' is-company' : '') + '" aria-hidden="true">' +
                         (iniciales ? esc(iniciales) : '<i class="fa ' + (empresa ? 'fa-building-o' : 'fa-user') + '"></i>') + '</span>' +
                     '<span class="adt_f360__fpreview-text"><span class="adt_f360__strong">' + esc(nombre || 'Nombre del cliente') + '</span>' +
@@ -3047,6 +3076,62 @@ odoo.define('adt_flota_360.Flota360', function (require) {
                 sec.campos.forEach(function (c) { if (c.name === nombre) { encontrado = c; } });
             });
             return encontrado;
+        },
+
+        // Paso 1 del alta de cliente: consulta el DNI / CE y prellena con lo que devuelva.
+        //   encontrado    -> nombres (bloqueados) y, si viene, el distrito; se habilita el resto.
+        //   no_encontrado -> no se puede continuar: revisar el número.
+        //   error         -> el servicio falló: se continúa con ingreso manual (queda no verificado).
+        _onConsultarDocumento: function (ev) {
+            ev.preventDefault();
+            var self = this;
+            var m = this._modal;
+            if (!m || m.tipo !== 'form') {
+                return;
+            }
+            this._sincronizarForm();
+            var documento = String(m.valores.document_number || '').replace(/\s/g, '');
+            var $estado = this._ref('modal').find('[data-ref="consulta-estado"]');
+            var $boton = $(ev.currentTarget).prop('disabled', true).addClass('is-loading');
+            m.consulta = null;
+            $estado.removeClass('text-danger text-success text-warning').text('Consultando…');
+            this._llamar('consultar_documento', {documento: documento}).then(function (r) {
+                if (r.cliente_existente) {
+                    $estado.addClass('text-danger').text('Ya existe el cliente ' + (r.cliente_existente.nombre_completo || '') +
+                        ' con este documento. Búscalo y elígelo en lugar de registrarlo de nuevo.');
+                } else if (r.estado === 'encontrado' || r.estado === 'error') {
+                    m.consulta = {estado: r.estado, documento: documento};
+                    if (r.estado === 'encontrado') {
+                        var $modal = self._ref('modal');
+                        _.each({nombre_completo: r.nombres, apellido_paterno: r.apellido_paterno,
+                                apellido_materno: r.apellido_materno}, function (v, n) {
+                            m.valores[n] = v || '';
+                            $modal.find('[data-campo="' + n + '"]').val(v || '');
+                        });
+                        _.each(r.m2o || {}, function (v, n) {
+                            m.valores[n] = v;
+                            $modal.find('[data-m2o="' + n + '"] input').val(v[1]);
+                        });
+                        if (r.direccion && !m.valores.street) {
+                            m.valores.street = r.direccion;
+                            $modal.find('[data-campo="street"]').val(r.direccion);
+                        }
+                        $estado.addClass('text-success').text('Datos de ' + (r.tipo === 'ce' ? 'Migraciones' : 'RENIEC') +
+                            '. Confirma la dirección actual del cliente.');
+                    } else {
+                        $estado.addClass('text-warning').text(r.mensaje);
+                    }
+                } else {
+                    $estado.addClass('text-danger').text(r.mensaje || 'Documento no válido.');
+                }
+                self._aplicarVisibilidad();
+                self._actualizarForm();
+            }).guardedCatch(function (err) {
+                if (err && err.event) { err.event.preventDefault(); }
+                $estado.addClass('text-danger').text(self._error(err));
+            }).finally(function () {
+                $boton.prop('disabled', false).removeClass('is-loading');
+            });
         },
 
         _onCampo: function (ev) {

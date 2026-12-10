@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import re
-from odoo import models, fields
+from odoo import _, models, fields
+from odoo.exceptions import UserError
 from datetime import date as date_cls
 
 _MESES_ES = ['', 'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
@@ -128,51 +129,6 @@ class FieldModels(models.Model):
     def _monto_fmt(amount):
         return '{:,.2f}'.format(amount or 0.0)
 
-    @staticmethod
-    def _tipo_documento_partner(partner):
-        """Determina el tipo y número de documento del partner.
-
-        Orden de validación:
-          1. l10n_latam_identification_type_id (SUNAT: '1' = DNI, '4' = Carnet de extranjería).
-          2. Número: document_number y, si está vacío, vat.
-          3. Si el tipo no es concluyente: nacionalidad (no peruana -> CE) y
-             formato del número (8 dígitos -> DNI, otro -> CE).
-
-        Retorna (tipo_doc, tipo_doc_puntos, num_doc).
-        """
-        if not partner:
-            return ('DNI', 'D.N.I.', '')
-
-        num_doc = ''
-        if 'document_number' in partner._fields:
-            num_doc = (partner.document_number or '').strip()
-        if not num_doc:
-            num_doc = (partner.vat or '').strip()
-
-        tipo = None
-        id_type = partner.l10n_latam_identification_type_id \
-            if 'l10n_latam_identification_type_id' in partner._fields else False
-        if id_type:
-            code = id_type.l10n_pe_vat_code if 'l10n_pe_vat_code' in id_type._fields else ''
-            name = (id_type.name or '').lower()
-            if code == '4' or 'extranjer' in name:
-                tipo = 'CE'
-            elif code == '1' or 'dni' in name:
-                tipo = 'DNI'
-
-        if not tipo:
-            nationality = partner.nationality if 'nationality' in partner._fields else False
-            if nationality and nationality != 'peruana':
-                tipo = 'CE'
-            elif num_doc and not re.fullmatch(r'\d{8}', num_doc):
-                tipo = 'CE'
-            else:
-                tipo = 'DNI'
-
-        if tipo == 'CE':
-            return ('CE', 'C.E.', num_doc)
-        return ('DNI', 'D.N.I.', num_doc)
-
     def _adt_report_values(self):
         """Valores dinámicos compartidos por el Acta y el Contrato."""
         self.ensure_one()
@@ -184,13 +140,13 @@ class FieldModels(models.Model):
         # Fecha de impresión del documento (zona horaria del usuario)
         fecha = fields.Date.context_today(self)
 
-        tipo_doc, tipo_doc_puntos, num_doc = self._tipo_documento_partner(partner)
-
-        direccion = ', '.join(p.strip() for p in [
-            partner.street, partner.street2,
-            partner.l10n_pe_district_name if 'l10n_pe_district_name' in partner._fields else '',
-            partner.state_id.name if partner.state_id else partner.city,
-        ] if p and p.strip())
+        # Datos del firmante: la copia fija tomada al aprobar el crédito; sin cuenta, los datos
+        # actuales del contacto. En ambos casos se bloquea si falta algo: nunca se imprime un
+        # documento firmable con el documento, el nombre o la dirección en blanco.
+        if not partner:
+            raise UserError(_('El vehículo %s no tiene cliente: no se puede imprimir el documento.')
+                            % (self.license_plate or self.name))
+        datos = cuenta._adt_datos_firmante() if cuenta else partner.adt_datos_legales()
 
         tipo_vehiculo = {
             'mototaxi': 'Motocicleta (Mototaxi)',
@@ -217,11 +173,11 @@ class FieldModels(models.Model):
         return {
             'cuenta': cuenta,
             'partner': partner,
-            'nombre': (partner.name or '').upper(),
-            'tipo_doc': tipo_doc,
-            'tipo_doc_puntos': tipo_doc_puntos,
-            'num_doc': num_doc,
-            'direccion': direccion,
+            'nombre': (datos['nombre_completo'] or '').upper(),
+            'tipo_doc': datos['doc_tipo'],
+            'tipo_doc_puntos': datos['doc_tipo_puntos'],
+            'num_doc': datos['doc_numero'],
+            'direccion': datos['direccion_completa'],
             'rep_nombre': rep['nombre'] if rep['nombre'] != 'Representante Legal' else 'Ayte Cueva Dalia Rubí',
             'rep_dni': rep['dni'] or '48565333',
             'tipo_vehiculo': tipo_vehiculo,
@@ -251,7 +207,11 @@ class FieldModels(models.Model):
     # ── Acciones de impresión ────────────────────────────────────────────────
 
     def action_print_acta_vehicular(self):
+        for vehiculo in self:
+            vehiculo._adt_report_values()  # valida los datos del firmante antes de generar el PDF
         return self.env.ref('adt_fleet.action_report_acta_vehicular').report_action(self)
 
     def action_print_contrato_tvs(self):
+        for vehiculo in self:
+            vehiculo._adt_report_values()
         return self.env.ref('adt_fleet.action_report_contrato_tvs').report_action(self)
