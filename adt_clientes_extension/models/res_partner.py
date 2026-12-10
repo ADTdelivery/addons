@@ -17,6 +17,8 @@ import logging
 import re
 from datetime import timedelta
 
+from lxml import etree
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
@@ -325,6 +327,74 @@ class ResPartner(models.Model):
             'doc_verificado': bool(self.adt_doc_verificado),
             'faltantes': self.adt_faltantes_lista() if self.adt_cliente else [],
         }
+
+    # ------------------------------------------------------------------------------
+    # Formulario de Contactos: el distrito siempre visible y obligatorio para clientes
+    # ------------------------------------------------------------------------------
+    @api.model
+    def _fields_view_get_address(self, arch):
+        """El bloque de dirección depende del país de la compañía del usuario: con algunas
+        configuraciones no muestra el distrito, o lo filtra por una provincia que nadie
+        eligió. Para que un cliente creado desde Contactos tenga lo que exigen los
+        documentos firmables, el distrito queda siempre en el bloque, se busca sin elegir
+        antes la provincia y, junto con la dirección, es obligatorio para un cliente ADT."""
+        arch = super()._fields_view_get_address(arch)
+        if self._context.get('no_address_format'):
+            return arch
+        doc = etree.fromstring(arch)
+        bloques = doc.xpath("//div[hasclass('o_address_format')]")
+        if not bloques:
+            return arch
+        solo_lectura = "('type', '=', 'contact'), ('parent_id', '!=', False)"
+        obligatorio = "('adt_cliente', '=', True), ('parent_id', '=', False)"
+        for bloque in bloques:
+            for campo in ('adt_cliente', 'parent_id', 'type'):
+                if not bloque.xpath(".//field[@name='%s']" % campo):
+                    bloque.insert(0, etree.Element('field', name=campo, invisible='1'))
+            distrito = bloque.xpath(".//field[@name='l10n_pe_district']")
+            if distrito:
+                distrito = distrito[0]
+            else:
+                distrito = etree.Element('field', name='l10n_pe_district')
+                ancla = bloque.xpath(".//field[@name='street']")
+                if ancla:
+                    ancla[-1].addnext(distrito)
+                else:
+                    bloque.append(distrito)
+            distrito.attrib.pop('domain', None)
+            distrito.attrib.pop('readonly', None)
+            distrito.set('placeholder', 'Distrito (escribe el nombre o el ubigeo)')
+            distrito.set('class', 'o_address_street')
+            distrito.set('options', "{'no_open': True, 'no_create': True}")
+            distrito.set('context', "{'adt_distrito_completo': True}")
+            distrito.set('attrs', "{'required': [%s], 'readonly': [%s]}" % (obligatorio, solo_lectura))
+            for calle in bloque.xpath(".//field[@name='street']"):
+                calle.set('attrs', "{'required': [%s], 'readonly': [%s]}" % (obligatorio, solo_lectura))
+        return etree.tostring(doc, encoding='unicode')
+
+    @api.onchange('l10n_pe_district')
+    def _adt_onchange_distrito(self):
+        """Al elegir el distrito se completan provincia, departamento, país y código postal,
+        igual que al guardar (ver `_adt_derivar`)."""
+        distrito = self.l10n_pe_district
+        if distrito:
+            provincia = distrito.city_id
+            self.city_id = provincia
+            self.state_id = provincia.state_id
+            self.country_id = provincia.country_id or provincia.state_id.country_id
+            self.zip = distrito.code
+            self.city = provincia.name
+
+    @api.onchange('city_id')
+    def _onchange_city_id(self):
+        # base_address_city pone el código postal de la provincia (vacío) al cambiarla: el de
+        # un cliente es el ubigeo de su distrito.
+        anterior = getattr(super(), '_onchange_city_id', None)
+        if anterior:
+            anterior()
+        distrito = self.l10n_pe_district
+        if distrito and distrito.city_id == self.city_id:
+            self.zip = distrito.code
 
     # ------------------------------------------------------------------------------
     # Reglas de derivación (aplicadas en create/write)
@@ -759,3 +829,25 @@ class AdtUbigeo(models.AbstractModel):
         distritos = self.env['l10n_pe.res.city.district'].sudo().search(
             [('city_id.l10n_pe_code', '=', str(provincia or ''))], order='name')
         return [{'codigo': d.code, 'nombre': d.name} for d in distritos]
+
+
+class L10nPeResCityDistrict(models.Model):
+    """En el selector del formulario de Contactos el distrito se muestra con su provincia y
+    departamento (hay distritos con el mismo nombre en varias provincias) y se puede
+    buscar por ubigeo. Fuera de ese selector el nombre no cambia: los reportes lo imprimen."""
+    _inherit = 'l10n_pe.res.city.district'
+
+    def name_get(self):
+        if not self._context.get('adt_distrito_completo'):
+            return super().name_get()
+        return [(d.id, ' - '.join(filter(None, [d.name, d.city_id.name, d.city_id.state_id.name])))
+                for d in self]
+
+    @api.model
+    def _name_search(self, name, args=None, operator='ilike', limit=100, name_get_uid=None):
+        texto = (name or '').strip()
+        if self._context.get('adt_distrito_completo') and re.fullmatch(r'\d{6}', texto):
+            return self._search([('code', '=', texto)] + list(args or []), limit=limit,
+                                access_rights_uid=name_get_uid)
+        return super()._name_search(name, args=args, operator=operator, limit=limit,
+                                    name_get_uid=name_get_uid)

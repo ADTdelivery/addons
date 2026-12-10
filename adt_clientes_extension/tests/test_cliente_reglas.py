@@ -132,6 +132,54 @@ class TestClienteReglas(TransactionCase):
         self.assertEqual(p.l10n_pe_district, self.miraflores_yauyos)
         self.assertEqual(p.city_id.name, 'Yauyos')
 
+    # --- Formulario de Contactos ------------------------------------------------------
+    def _distrito_en_formulario(self):
+        from lxml import etree
+        arch = self.Partner.fields_view_get(view_type='form')['arch']
+        nodos = etree.fromstring(arch).xpath(
+            "//div[hasclass('o_address_format')]//field[@name='l10n_pe_district']")
+        self.assertTrue(nodos, 'El distrito debe estar en el bloque de dirección.')
+        return nodos[0]
+
+    def test_formulario_muestra_distrito_obligatorio(self):
+        nodo = self._distrito_en_formulario()
+        self.assertNotIn('domain', nodo.attrib)
+        import json
+        modificadores = json.loads(nodo.get('modifiers'))
+        self.assertEqual(modificadores['required'], [['adt_cliente', '=', True], ['parent_id', '=', False]])
+
+    def test_formulario_muestra_distrito_sin_vista_de_peru(self):
+        # Compañía de otro país o vista de dirección distinta: el distrito sigue estando.
+        self.env.ref('base.pe').address_view_id = False
+        self.env.company.country_id = self.env.ref('base.pe')
+        self._distrito_en_formulario()
+
+    def test_elegir_distrito_completa_ubicacion(self):
+        from odoo.tests import Form
+        with Form(self.Partner) as f:
+            f.document_number = '45879632'
+            f.nombre_completo = 'Juan'
+            f.apellido_paterno = 'Pérez'
+            f.apellido_materno = 'Gómez'
+            f.mobile = '987654321'
+            f.occupation = 'mototaxista'
+            f.street = 'Av. Larco 123'
+            f.l10n_pe_district = self.miraflores_yauyos
+            self.assertEqual(f.city_id.name, 'Yauyos')
+            self.assertEqual(f.state_id.code, '15')
+            self.assertEqual(f.zip, '151021')
+        p = f.save()
+        self.assertTrue(p.adt_cliente)
+        self.assertFalse(p.adt_faltantes)
+
+    def test_buscar_distrito_por_ubigeo_y_con_provincia(self):
+        District = self.env['l10n_pe.res.city.district'].with_context(adt_distrito_completo=True)
+        res = District.name_search('151021')
+        self.assertEqual([r[0] for r in res], [self.miraflores_yauyos.id])
+        self.assertEqual(res[0][1], 'Miraflores - Yauyos - Lima')
+        # Fuera del selector (reportes) el nombre no cambia.
+        self.assertEqual(self.miraflores_yauyos.display_name, 'Miraflores')
+
     def test_distrito_por_nombre_se_rechaza(self):
         with self.assertRaises(ClienteInvalido):
             self.Partner.adt_guardar_cliente(_datos(l10n_pe_district='Miraflores'))
