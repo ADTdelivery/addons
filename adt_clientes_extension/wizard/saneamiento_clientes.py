@@ -11,12 +11,16 @@
 
 Lo que no se puede resolver con certeza (documentos distintos en `vat` y `document_number`,
 duplicados, formato inválido, sin distrito) queda en el reporte para corrección manual. Nunca
-se rellena con valores por defecto.
+se rellena con valores por defecto. Aun en esos contactos se fija el tipo DNI/CE (y `vat`, si
+está vacío) cuando el formato del número no deja dudas: Odoo les pone el tipo genérico "VAT".
+
+Un RUC nunca se convierte en CE, aunque tenga 11 dígitos.
 """
 import base64
 import csv
 import io
 import logging
+import re
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
@@ -25,6 +29,10 @@ from ..models.res_partner import _documento, _texto
 
 _logger = logging.getLogger(__name__)
 
+RUC_RE = re.compile(r'^(10|15|16|17|20)\d{9}$')
+# Acciones que se escriben tal cual, sin las reglas de cliente (no marcan `adt_cliente`).
+CAMPOS_SOLO_TIPO = {'vat', 'l10n_latam_identification_type_id'}
+
 CATEGORIAS = [
     ('ok', 'Completo'),
     ('derivable', 'Se corrige automáticamente'),
@@ -32,6 +40,8 @@ CATEGORIAS = [
     ('conflicto', 'Documento distinto en vat y document_number'),
     ('duplicado', 'Documento repetido en otro contacto'),
     ('formato', 'Documento con formato inválido'),
+    ('ruc', 'Persona con RUC en lugar de DNI/CE (corrección manual)'),
+    ('no_persona', 'Compañía o contacto hijo con DNI/CE (corrección manual)'),
     ('incompleto', 'Faltan datos (corrección manual)'),
 ]
 
@@ -56,6 +66,28 @@ class AdtSaneamientoClientes(models.TransientModel):
                                '|', '|', ('adt_cliente', '=', True),
                                ('document_number', '!=', False), ('vat', '!=', False)], order='id')
 
+    def _no_personas(self):
+        """Compañías y contactos hijos con un DNI/CE en `document_number`: no son clientes, así
+        que no se corrigen, pero se reportan para que no pasen desapercibidos."""
+        Partner = self.env['res.partner'].with_context(active_test=False)
+        return Partner.search(['|', ('parent_id', '!=', False), ('is_company', '=', True),
+                               ('document_number', '!=', False)], order='id').filtered(
+            lambda p: Partner.adt_tipo_documento(p.document_number)
+            and not RUC_RE.match(_documento(p.document_number)))
+
+    def _acciones_tipo(self, p, tipo, numero=None):
+        """Solo el tipo DNI/CE y, si está vacío, `vat`. Para contactos con otro problema que
+        impide aplicarles las reglas completas."""
+        acciones, detalle = {}, []
+        tipo_id = self.env['res.partner']._adt_tipo_identificacion(tipo)
+        if tipo_id and p.l10n_latam_identification_type_id != tipo_id:
+            acciones['l10n_latam_identification_type_id'] = tipo_id.id
+            detalle.append(_('tipo %s') % tipo.upper())
+        if numero and not p.vat:
+            acciones['vat'] = numero
+            detalle.append(_('documento a vat'))
+        return acciones, detalle
+
     def _analizar(self, p, por_documento):
         """(categoría, acciones de escritura, detalle) para un contacto."""
         Partner = self.env['res.partner']
@@ -63,8 +95,17 @@ class AdtSaneamientoClientes(models.TransientModel):
         vat = _documento(p.vat)
         acciones = {}
         detalle = []
+        ruc = self.env.ref('l10n_pe.it_RUC', raise_if_not_found=False)
+        if any(n and RUC_RE.match(n) for n in (doc, vat)) or (
+                vat and not doc and ruc and p.l10n_latam_identification_type_id == ruc):
+            return 'ruc', {}, _('document_number=%s, vat=%s') % (doc or '', vat or '')
         if doc and vat and doc != vat:
-            return 'conflicto', {}, _('document_number=%s, vat=%s') % (doc, vat)
+            # No se sabe cuál es el correcto, pero si ambos son del mismo tipo, el tipo sí.
+            tipos = {Partner.adt_tipo_documento(doc), Partner.adt_tipo_documento(vat)}
+            if len(tipos) == 1 and all(tipos):
+                acciones, detalle = self._acciones_tipo(p, tipos.pop())
+            return 'conflicto', acciones, '; '.join(
+                [_('document_number=%s, vat=%s') % (doc, vat)] + detalle)
         numero = doc or vat
         if not numero:
             return 'incompleto', {}, _('Sin documento')
@@ -73,9 +114,13 @@ class AdtSaneamientoClientes(models.TransientModel):
             return 'formato', {}, _('Documento «%s» no es DNI (8) ni CE (9-12)') % numero
         if len(por_documento.get(numero, [])) > 1:
             otros = [str(i) for i in por_documento[numero] if i != p.id]
-            return 'duplicado', {}, _('También en contacto(s) id %s') % ', '.join(otros)
+            acciones, detalle = self._acciones_tipo(p, tipo, numero)
+            return 'duplicado', acciones, '; '.join(
+                [_('También en contacto(s) id %s') % ', '.join(otros)] + detalle)
         if tipo == 'ce' and p.nationality == 'peruana':
-            return 'incompleto', {}, _('CE con nacionalidad peruana: revisar a mano')
+            acciones, detalle = self._acciones_tipo(p, tipo, numero)
+            return 'incompleto', acciones, '; '.join(
+                [_('CE con nacionalidad peruana: revisar a mano')] + detalle)
 
         tipo_id = Partner._adt_tipo_identificacion(tipo)
         if doc != p.document_number or vat != p.vat or not vat or not doc:
@@ -121,17 +166,19 @@ class AdtSaneamientoClientes(models.TransientModel):
                 por_documento.setdefault(numero, []).append(p.id)
         for p in candidatos:
             yield (p,) + self._analizar(p, por_documento)
+        for p in self._no_personas():
+            yield p, 'no_persona', {}, _('Contacto hijo') if p.parent_id else _('Marcado como compañía')
 
     def _reporte(self, filas, titulo):
         etiquetas = dict(CATEGORIAS)
         salida = io.StringIO()
         w = csv.writer(salida)
-        w.writerow(['id', 'nombre', 'document_number', 'vat', 'categoria', 'detalle', 'resultado'])
+        w.writerow(['id', 'nombre', 'document_number', 'vat', 'tipo', 'categoria', 'detalle', 'resultado'])
         conteo = {}
         for p, categoria, detalle, resultado in filas:
             conteo[categoria] = conteo.get(categoria, 0) + 1
             w.writerow([p.id, p.name or '', p.document_number or '', p.vat or '',
-                        etiquetas[categoria], detalle, resultado])
+                        p.l10n_latam_identification_type_id.name or '', etiquetas[categoria], detalle, resultado])
         resumen = [titulo] + ['%s: %s' % (etiquetas[c], conteo[c]) for c, _e in CATEGORIAS if c in conteo]
         self.write({
             'resumen': '\n'.join(resumen),
@@ -162,11 +209,12 @@ class AdtSaneamientoClientes(models.TransientModel):
         filas = []
         for p, categoria, acciones, detalle in self._recorrer():
             resultado = ''
-            if categoria in ('derivable', 'sin_nombres', 'incompleto') and acciones:
+            if acciones:
+                solo_tipo = set(acciones) <= CAMPOS_SOLO_TIPO
                 try:
                     with self.env.cr.savepoint():
-                        p.write(acciones)
-                    resultado = _('corregido')
+                        p.with_context(adt_sin_reglas=solo_tipo).write(acciones)
+                    resultado = _('solo tipo/vat corregido') if solo_tipo else _('corregido')
                 except Exception as e:  # el reporte muestra el motivo; se sigue con el resto
                     resultado = _('error: %s') % e
                     _logger.warning('Saneamiento: contacto %s no corregido: %s', p.id, e)

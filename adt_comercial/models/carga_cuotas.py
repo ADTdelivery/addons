@@ -520,7 +520,7 @@ class AdtComercialCargaCuotasLinea(models.Model):
         if mora > 0:
             notas.append(_('Mora pendiente: S/ %.2f.') % mora)
         return dict(
-            self._limpio(), base,
+            dict(self._limpio(), **base),
             estado='debe' if (deuda > 0 or mora > 0) else 'pagado',
             mensaje=' '.join(notas) or False,
             detalle=json.dumps(res['detalle']),

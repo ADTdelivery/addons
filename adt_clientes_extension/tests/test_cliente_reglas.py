@@ -326,3 +326,40 @@ class TestClienteReglas(TransactionCase):
         self.assertEqual(solo_vat.document_number, '42222222')
         self.assertEqual(conflicto.vat, '44444444')  # conflicto: no se toca
         self.assertIn('Documento distinto', w.resumen)
+
+    def test_saneamiento_tipo_vat_generico(self):
+        """El tipo genérico "VAT" pasa a DNI/CE aunque el contacto tenga otro problema."""
+        P = self.Partner.with_context(adt_sin_reglas=True)
+        generico = self.env.ref('l10n_latam_base.it_vat')
+        ruc = self.env.ref('l10n_pe.it_RUC')
+
+        def crear(**kw):
+            return P.create(dict({'name': 'Antiguo', 'l10n_latam_identification_type_id': generico.id}, **kw))
+
+        dup_doc = crear(document_number='91000004')
+        dup_vat = crear(vat='91000004')
+        conflicto = crear(document_number='91000005', vat='91000006')
+        conflicto_mixto = crear(document_number='91000007', vat='910000071')
+        ce_peruana = crear(vat='910000031', nationality='peruana')
+        compania = crear(document_number='91000008', is_company=True)
+        con_ruc = crear(vat='10458796322', l10n_latam_identification_type_id=ruc.id)
+        ruc_generico = crear(vat='10458796323')
+        w = self.env['adt.saneamiento.clientes'].create({})
+        w.action_simular()
+        self.assertEqual(dup_doc.l10n_latam_identification_type_id, generico)
+        w.action_aplicar()
+        for p in (dup_doc, dup_vat, conflicto):
+            self.assertEqual(p.l10n_latam_identification_type_id, self.dni)
+            self.assertFalse(p.adt_cliente)
+        self.assertEqual(dup_doc.vat, '91000004')
+        self.assertFalse(dup_vat.document_number)
+        self.assertEqual((conflicto.document_number, conflicto.vat), ('91000005', '91000006'))
+        self.assertEqual(conflicto_mixto.l10n_latam_identification_type_id, generico)
+        self.assertEqual(ce_peruana.l10n_latam_identification_type_id, self.ce)
+        self.assertEqual(ce_peruana.nationality, 'peruana')
+        self.assertEqual(compania.l10n_latam_identification_type_id, generico)
+        self.assertIn('Compañía o contacto hijo', w.resumen)
+        # Un RUC no es un CE: no se toca.
+        self.assertEqual(con_ruc.l10n_latam_identification_type_id, ruc)
+        self.assertEqual(ruc_generico.l10n_latam_identification_type_id, generico)
+        self.assertFalse(con_ruc.document_number)
