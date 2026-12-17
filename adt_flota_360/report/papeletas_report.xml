@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="paperformat_papeletas_diario" model="report.paperformat">
+        <field name="name">Reporte diario de papeletas</field>
+        <field name="format">A4</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">12</field>
+        <field name="margin_bottom">14</field>
+        <field name="margin_left">12</field>
+        <field name="margin_right">12</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="dpi">90</field>
+    </record>
+
+    <!-- Sin registro: la vista SAT lo pide con la fecha y las placas que tiene en pantalla. -->
+    <record id="action_report_papeletas_diario" model="ir.actions.report">
+        <field name="name">Reporte de papeletas SAT</field>
+        <field name="model">adt.papeleta.sat</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">adt_flota_360.report_papeletas_diario</field>
+        <field name="report_file">adt_flota_360.report_papeletas_diario</field>
+        <field name="paperformat_id" ref="paperformat_papeletas_diario"/>
+    </record>
+
+    <template id="report_papeletas_diario">
+        <t t-call="web.html_container">
+            <div class="article">
+                <div class="page" style="font-size: 11px; color: #141B2D;">
+                    <style>
+                        .pap-t { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 10px; page-break-inside: avoid; }
+                        .pap-t td, .pap-t th { border: 1px solid #C9CFDA; padding: 4px 7px; }
+                        .pap-t th { background: #EEF2FE; color: #1E3FA8; text-align: left; }
+                        .pap-t .pap-placa { background: #1E3FA8; color: #fff; font-size: 13px; padding: 6px 8px; }
+                        .pap-t .pap-placa small { font-size: 10px; font-weight: normal; }
+                        .pap-n { text-align: right !important; }
+                        .pap-sub td { background: #FFF1DB; font-weight: bold; }
+                        .pap-sec { font-size: 15px; font-weight: bold; margin: 18px 0 8px; padding-bottom: 4px; border-bottom: 2px solid #141B2D; page-break-after: avoid; }
+                        .pap-nueva { background: #8F1D17; color: #fff; padding: 1px 5px; font-size: 9px; font-weight: bold; }
+                        .pap-res { width: 60%; border-collapse: collapse; margin: 10px 0; }
+                        .pap-res td { border: 1px solid #C9CFDA; padding: 5px 9px; }
+                        .pap-res td:first-child { background: #EEF2FE; color: #1E3FA8; font-weight: bold; width: 55%; }
+                        .pap-aviso { background: #FFF1DB; color: #7A4100; padding: 6px 10px; margin: 6px 0; }
+                    </style>
+                    <div style="font-size: 22px; font-weight: bold; color: #1E3FA8;">Reporte diario de papeletas</div>
+                    <div>Razón social: <b t-esc="razon"/></div>
+                    <div>Fecha: <b t-esc="fd(rep['fecha'])"/>
+                        <t t-if="rep['consulta']['fin']"> · última consulta al SAT: <t t-esc="fh(rep['consulta']['fin'])"/></t></div>
+                    <div t-if="filtro">Filtro: <b t-esc="filtro"/></div>
+                    <div t-if="not rep['consulta']['hubo']" class="pap-aviso">No hubo consulta al SAT para este día: se muestra lo último conocido.</div>
+                    <div t-if="rep['sin_consultar']" class="pap-aviso">
+                        Placas que no se pudieron consultar (<t t-esc="len(rep['sin_consultar'])"/>):
+                        <t t-esc="', '.join(f['placa'] for f in rep['sin_consultar'])"/></div>
+
+                    <table class="pap-res">
+                        <tr><td>Placas monitoreadas</td><td t-esc="monitoreadas"/></tr>
+                        <tr><td>Papeletas pendientes</td><td t-esc="n_papeletas"/></tr>
+                        <tr><td>Papeletas nuevas</td><td t-esc="n_nuevas"/></tr>
+                        <tr><td style="background: #FFF1DB;">TOTAL A PAGAR</td>
+                            <td style="background: #FFF1DB; color: #8F1D17; font-weight: bold; font-size: 13px;" t-esc="fmt(total)"/></tr>
+                    </table>
+
+                    <t t-foreach="grupos" t-as="grupo">
+                        <div class="pap-sec"><t t-esc="grupo[0]"/> (<t t-esc="len(grupo[1])"/>)</div>
+                        <table t-foreach="grupo[1]" t-as="g" class="pap-t">
+                            <colgroup><col style="width: 10%;"/><col style="width: 24%;"/><col style="width: 11%;"/>
+                                <col style="width: 14%;"/><col style="width: 17%;"/><col style="width: 24%;"/></colgroup>
+                            <tr><td colspan="6" class="pap-placa"><b>Placa: <t t-esc="g['placa']"/></b>
+                                <small> · <t t-esc="g['cliente'] or 'Sin cliente'"/> · <t t-esc="razon_de.get(g['razon']) or 'Sin razón social'"/></small></td></tr>
+                            <tr><th>Fuente</th><th>N° Papeleta</th><th>Código</th><th>Fecha</th><th class="pap-n">Monto</th><th>Estado</th></tr>
+                            <tr t-foreach="g['papeletas']" t-as="p">
+                                <td>SAT</td>
+                                <td><t t-esc="p['numero']"/> <span t-if="p['nueva']" class="pap-nueva">NUEVA</span></td>
+                                <td t-esc="p['falta']"/>
+                                <td t-esc="fd(p['fecha'])"/>
+                                <td class="pap-n" t-esc="fmt(p['monto'])"/>
+                                <td><t t-esc="p['estado']"/><t t-if="p['consultada']"> (al <t t-esc="fh(p['consultada'])"/>)</t></td>
+                            </tr>
+                            <tr class="pap-sub"><td colspan="4" class="pap-n">Subtotal <t t-esc="g['placa']"/>:</td>
+                                <td class="pap-n" t-esc="fmt(g['total'])"/><td/></tr>
+                        </table>
+                    </t>
+                    <p t-if="not grupos">Sin papeletas pendientes.</p>
+
+                    <t t-if="salieron">
+                        <div class="pap-sec">Dejaron de figurar en el SAT (<t t-esc="len(salieron)"/>)</div>
+                        <table class="pap-t">
+                            <tr><th>Placa</th><th>N° Papeleta</th><th>Código</th><th>Fecha</th><th class="pap-n">Monto</th></tr>
+                            <tr t-foreach="salieron" t-as="p">
+                                <td t-esc="p['placa']"/><td t-esc="p['numero']"/><td t-esc="p['falta']"/>
+                                <td t-esc="fd(p['fecha'])"/><td class="pap-n" t-esc="fmt(p['monto'])"/></tr>
+                        </table>
+                    </t>
+                    <div style="text-align: right; font-size: 16px; font-weight: bold; color: #8F1D17; margin-top: 16px;">
+                        TOTAL A PAGAR: <t t-esc="fmt(total)"/></div>
+                </div>
+            </div>
+        </t>
+    </template>
+</odoo>

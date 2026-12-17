@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Pestaña «Captura SAT» de la vista SAT (acción JS: adt_flota_360_indicadores).
+"""Sección «Capturas» de la vista SAT (acción JS: adt_flota_360_indicadores).
 
 Cruza las órdenes de captura del SAT Lima (adt.captura.sat, de adt_captura_sat) con:
 
@@ -9,23 +9,21 @@ Cruza las órdenes de captura del SAT Lima (adt.captura.sat, de adt_captura_sat)
   busca en las papeletas del SAT (adt.papeleta.sat) y, si no está, en las internas
   (adt.papeleta).
 
-Con eso cada orden lleva sus «hallazgos» (riesgo de captura en la calle, papeleta pagada
-con la orden aún vigente, placa fuera de la flota…) y se prioriza la lista.
-Los filtros de financiera, cronograma y cliente son los de la pestaña de papeletas.
+Con eso cada moto queda en una sola «situación», que dice qué hacer con ella (ver SITUACIONES);
+los «hallazgos» de sus órdenes se muestran en el detalle. La vista filtra en el navegador.
 """
 import re
 from collections import defaultdict
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
 
-from .flota_360 import MAX_ANALISIS, plural
 from .flota_360_indicadores import GRUPO_GERENCIA
 
-MAX_FILAS = 200
-DIAS_NUEVAS = 7
 DIAS_LEVANTADAS = 30
+# Qué hacer con cada moto, en orden de atención. El texto de cada paso está en la vista.
+SITUACIONES = ('riesgo', 'levantar', 'stock', 'revisar', 'retenida')
 NIVEL_ORDEN = {'critico': 0, 'atencion': 1, 'info': 2, 'ok': 3}
 
 
@@ -51,43 +49,49 @@ class AdtFlota360CapturaSat(models.AbstractModel):
     _inherit = 'adt.flota360'
 
     @api.model
-    def capturas_sat(self, financiera=None, estado=None, clientes=None, grupo=None):
+    def capturas_sat(self):
         if not self.env.user.has_group(GRUPO_GERENCIA):
             raise AccessError(_('Solo gerencia puede ver las capturas del SAT.'))
         hoy = fields.Date.context_today(self)
         Orden = self._modelo('adt.captura.sat', 'vehicle_id', 'vigente', 'monto', 'placa_original', 'gestion')
-        base = {'fecha': fields.Date.to_string(hoy), 'disponible': Orden is not None}
         if Orden is None:
-            return base
-
-        vehiculos = self.env['fleet.vehicle'].search([], limit=MAX_ANALISIS)
-        resumenes = self._resumenes(vehiculos)
-        f = self._filtrar(resumenes, financiera, estado, grupo, clientes=clientes or 'todos')
-        filtrado = financiera is not None or estado is not None or clientes not in (None, 'todos') or grupo is not None
-        resumen_de = {r['id']: r for r in (f['resumenes'] if filtrado else resumenes)}
-
-        campos = ['name', 'placa', 'placa_original', 'vehicle_id', 'concepto', 'anio', 'referencia', 'monto',
-                  'primera_vez_visto', 'ultima_vez_visto', 'levantada_en', 'vigente', 'gestion', 'responsable_id']
-        vigentes = Orden.search_read([('vigente', '=', True)], campos)
-        desde = fields.Datetime.to_string(fields.Datetime.now() - timedelta(days=DIAS_LEVANTADAS))
-        levantadas = Orden.search_read([('vigente', '=', False), ('levantada_en', '>=', desde)], campos)
-
-        self._cap_vehiculos(vigentes + levantadas)
-        if filtrado:
-            # Entra la orden si cualquiera de sus dos vehículos (placa actual u original) está en el filtro.
-            en_filtro = lambda o: o['_vid'] in resumen_de or o['_vid_original'] in resumen_de
-            vigentes = [o for o in vigentes if en_filtro(o)]
-            levantadas = [o for o in levantadas if en_filtro(o)]
-        self._cap_contexto(vigentes, resumen_de)
+            return {'disponible': False}
+        vigentes = Orden.search_read([('vigente', '=', True)], [
+            'name', 'placa', 'placa_original', 'vehicle_id', 'concepto', 'anio', 'referencia', 'monto',
+            'primera_vez_visto', 'ultima_vez_visto', 'gestion', 'responsable_id'])
+        desde = fields.Datetime.now() - timedelta(days=DIAS_LEVANTADAS)
+        self._cap_vehiculos(vigentes)
+        self._cap_contexto(vigentes)
         self._cap_papeletas(vigentes)
+        nuevas_desde = self._cap_nuevas_desde()
         for o in vigentes:
+            o['nueva'] = bool(nuevas_desde and o['primera_vez_visto'] and o['primera_vez_visto'] >= nuevas_desde)
             o['hallazgos'] = self._cap_hallazgos(o)
-            o['nivel'] = min((h['nivel'] for h in o['hallazgos']), key=lambda n: NIVEL_ORDEN[n], default='info')
+            o['dias'] = (hoy - self._sat_fecha(o['primera_vez_visto'])).days if o['primera_vez_visto'] else 0
+        Vehicle = self.env['fleet.vehicle']
+        ultima = self._cap_ultima_consulta()
+        return {
+            'disponible': True,
+            'razones': self._rep_razones(),
+            'filas': self._cap_filas(vigentes),
+            'levantadas': Orden.search([('vigente', '=', False), ('levantada_en', '>=', desde)]).ids,
+            'sin_consultar': Vehicle.search([('captura_sat_estado', '=', 'sin_consultar')]).ids,
+            'ultima': fields.Datetime.to_string(ultima) if ultima else False,
+        }
 
-        base.update(financieras=f['financieras'], estados=f['estados'], clientes=f['clientes'], grupos=f['grupos'],
-                    filtrado=filtrado)
-        base.update(self._cap_indicadores(vigentes, levantadas, hoy, filtrado, resumen_de))
-        return base
+    def _cap_ultima_consulta(self):
+        """Última vez que se consultaron capturas en el SAT (también por placas fuera de la flota)."""
+        vehiculo = self.env['fleet.vehicle'].search([('captura_sat_ultima_consulta', '!=', False)], limit=1,
+                                                    order='captura_sat_ultima_consulta desc')
+        orden = self.env['adt.captura.sat'].search([('ultima_vez_visto', '!=', False)], limit=1, order='ultima_vez_visto desc')
+        return max(filter(None, (vehiculo.captura_sat_ultima_consulta, orden.ultima_vez_visto)), default=False)
+
+    def _cap_nuevas_desde(self):
+        """Una orden es nueva si apareció en la última consulta: la marca dura hasta la siguiente.
+        Cuenta la jornada completa (desde las 20:00 de Lima), porque una corrida dura horas."""
+        ultima = self._cap_ultima_consulta()
+        corte = timedelta(hours=1)  # 20:00 de Lima = 01:00 UTC
+        return datetime.combine((ultima - corte).date(), time.min) + corte if ultima else False
 
     # ------------------------------------------------------------------ cruce
 
@@ -123,20 +127,13 @@ class AdtFlota360CapturaSat(models.AbstractModel):
                 o['_vid_original'] = False  # la placa original es del mismo vehículo
             o['_vid'] = o['_vid_actual'] or o['_vid_original']
 
-    def _cap_contexto(self, ordenes, resumen_de):
+    def _cap_contexto(self, ordenes):
         """Resumen de los vehículos de cada orden: cliente, razón social, financiera, captura interna…"""
         vids = {v for o in ordenes for v in (o['_vid_actual'], o['_vid_original']) if v}
-        faltan = vids - set(resumen_de)
-        resumen_de = dict(resumen_de)  # copia: los vehículos extra no cuentan en la cobertura del filtro
         Vehicle = self.env['fleet.vehicle'].with_context(active_test=False)
-        if faltan:
-            # Vehículos archivados, fuera del análisis o fuera del filtro (la placa original de otro vehículo).
-            for r in self._resumenes(Vehicle.browse(list(faltan))):
-                resumen_de[r['id']] = r
-        extra = {}
-        campos = [c for c in ('active', 'captura_sat_estado', 'captura_sat_count') if c in Vehicle._fields]
-        if vids:
-            extra = {v['id']: v for v in Vehicle.browse(list(vids)).read(campos)}
+        resumen_de = {r['id']: r for r in self._resumenes(Vehicle.browse(list(vids)))} if vids else {}
+        activos = {v['id']: v['active'] for v in Vehicle.browse(list(vids)).read(['active'])}
+        razon = self._rep_razon_de(vids)
 
         def tarjeta(vid):
             r = resumen_de.get(vid)
@@ -144,26 +141,21 @@ class AdtFlota360CapturaSat(models.AbstractModel):
                 return None
             cliente = r.get('cliente') or {}
             interna = next((m for m in r.get('modulos', []) if m['key'] == 'capturas'), None)
-            x = extra.get(vid, {})
             return {
                 'id': r['id'],
                 'placa': r['placa'],
                 'nombre': ' '.join(filter(None, [r.get('marca'), r.get('modelo')])),
                 'anio': r.get('anio') or '',
                 'color': r.get('color') or '',
-                'chasis': r.get('chasis') or '',
-                'estado': r.get('estado') or '',
                 'cliente': cliente.get('nombre') or '',
                 'documento': cliente.get('documento') or '',
                 'telefono': cliente.get('telefono') or '',
                 'con_cliente': not r.get('stock'),
+                'razon': razon.get(vid) or '',
                 'razon_social': r.get('razon_social') or '',
                 'financiera': r.get('financiera') or '',
                 'captura_interna': interna['texto'] if interna else '',
-                'captura_sat': self._etiqueta(Vehicle, 'captura_sat_estado', x.get('captura_sat_estado')),
-                'ordenes_sat': x.get('captura_sat_count') or 0,
-                'archivado': not x.get('active', True),
-                'alertas': [a['texto'] for a in (r.get('alertas') or [])[:3]],
+                'archivado': not activos.get(vid, True),
             }
 
         for o in ordenes:
@@ -228,16 +220,17 @@ class AdtFlota360CapturaSat(models.AbstractModel):
     def _cap_hallazgos(self, o):
         """Lo que hay que saber de la orden, del más al menos grave."""
         h = []
-        add = lambda nivel, texto: h.append({'nivel': nivel, 'texto': texto})
+        # situacion=True: ya lo dice el grupo de la moto, no se repite en el detalle.
+        add = lambda nivel, texto, situacion=False: h.append({'nivel': nivel, 'texto': texto, 'situacion': situacion})
         v, p = o['_vehiculo'], o['_papeleta']
         if v and v['captura_interna']:
             add('info', _('Vehículo ya retenido por ADT (%s)') % v['captura_interna'])
         elif v and v['con_cliente']:
-            add('critico', _('Moto con cliente: puede ser capturada en la calle'))
+            add('critico', _('Moto con cliente: puede ser capturada en la calle'), True)
         elif v:
-            add('atencion', _('Moto en stock con orden de captura'))
+            add('atencion', _('Moto en stock con orden de captura'), True)
         if o['_match'] == 'sin_flota':
-            add('atencion', _('La placa no está en la flota'))
+            add('atencion', _('La placa no está en la flota'), True)
         elif o['_match'] == 'placa':
             add('atencion', _('Encontrado por placa: la orden no está vinculada al vehículo'))
         elif o['_match'] == 'placa_original':
@@ -261,102 +254,19 @@ class AdtFlota360CapturaSat(models.AbstractModel):
             add('atencion', _('Papeleta sin registrar: no figura en las papeletas SAT ni internas'))
         elif not p:
             add('info', _('Concepto «%s»: no es una papeleta de tránsito') % (o['concepto'] or _('sin concepto')))
-        if o['gestion'] == 'nueva':
-            add('info', _('Sin gestionar'))
         return sorted(h, key=lambda x: NIVEL_ORDEN[x['nivel']])
 
-    # -------------------------------------------------------------- indicadores
-
-    def _cap_indicadores(self, vigentes, levantadas, hoy, filtrado, resumen_de):
-        fecha = lambda valor: self._sat_fecha(valor)
-        for o in vigentes:
-            o['dias'] = (hoy - fecha(o['primera_vez_visto'])).days if o['primera_vez_visto'] else 0
-        ids = lambda lista: [o['id'] for o in lista]
-        monto = lambda lista: sum(o['monto'] or 0.0 for o in lista)
-        con = lambda cond: [o for o in vigentes if cond(o)]
-
-        con_cliente = con(lambda o: o['_vehiculo'] and o['_vehiculo']['con_cliente'] and not o['_vehiculo']['captura_interna'])
-        en_stock = con(lambda o: o['_vehiculo'] and not o['_vehiculo']['con_cliente'])
-        retenidas = con(lambda o: o['_vehiculo'] and o['_vehiculo']['captura_interna'])
-        sin_flota = con(lambda o: o['_match'] == 'sin_flota')
-        sin_vincular = con(lambda o: o['_match'] in ('placa', 'placa_original'))
-        con_papeleta = con(lambda o: o['_papeleta'])
-        pagadas = con(lambda o: o['_papeleta'] and o['_papeleta']['pagada'])
-        sin_registrar = con(lambda o: not o['_papeleta'] and _es_papeleta(o['concepto']))
-        sin_gestion = con(lambda o: o['gestion'] == 'nueva')
-        hace = hoy - timedelta(days=DIAS_NUEVAS)
-        nuevas = con(lambda o: o['primera_vez_visto'] and fecha(o['primera_vez_visto']) > hace)
-        placas = {o['_vid'] or _clave(o['placa']) for o in vigentes}
-
-        def recuadro(key, label, icono, valor, sub, nivel, lista, modelo='adt.captura.sat'):
-            return {'key': key, 'label': label, 'icon': icono, 'valor': valor, 'sub': sub, 'nivel': nivel,
-                    'ids': ids(lista) if modelo == 'adt.captura.sat' else lista, 'modelo': modelo}
-
-        recuadros = [
-            recuadro('vigentes', 'Órdenes de captura vigentes', 'fa-lock', str(len(vigentes)),
-                     '%s · %s' % (self._soles(monto(vigentes)), plural(len(placas), 'vehículo', 'vehículos')),
-                     'critico' if vigentes else 'ok', vigentes),
-            recuadro('con_cliente', 'Motos con cliente', 'fa-exclamation-circle', str(len(con_cliente)),
-                     'Pueden ser capturadas en la calle' if con_cliente else 'Ninguna moto con cliente en captura',
-                     'critico' if con_cliente else 'ok', con_cliente),
-            recuadro('stock', 'Motos en stock', 'fa-cubes', str(len(en_stock)),
-                     'Regularizar antes de entregarlas' if en_stock else 'Ninguna en stock con orden',
-                     'atencion' if en_stock else 'ok', en_stock),
-            recuadro('retenidas', 'Ya retenidas por ADT', 'fa-shield', str(len(retenidas)),
-                     'Con captura interna en curso', 'ok', retenidas),
-            recuadro('pagadas', 'Papeleta pagada, orden vigente', 'fa-check-square-o', str(len(pagadas)),
-                     'Pedir el levantamiento al SAT' if pagadas else 'Sin pagos por levantar',
-                     'atencion' if pagadas else 'ok', pagadas),
-            recuadro('con_papeleta', 'Con papeleta identificada', 'fa-link', str(len(con_papeleta)),
-                     '%s sin registrar' % plural(len(sin_registrar), 'papeleta', 'papeletas') if sin_registrar
-                     else 'Todas las papeletas cruzadas', 'atencion' if sin_registrar else 'ok', con_papeleta),
-            recuadro('nuevas', 'Nuevas en el SAT', 'fa-bell-o', str(len(nuevas)),
-                     'Detectadas en los últimos %s días' % DIAS_NUEVAS, 'atencion' if nuevas else 'ok', nuevas),
-            recuadro('sin_gestion', 'Sin gestionar', 'fa-inbox', str(len(sin_gestion)),
-                     'Órdenes sin responsable ni gestión' if sin_gestion else 'Todas en gestión',
-                     'atencion' if sin_gestion else 'ok', sin_gestion),
-            recuadro('levantadas', 'Levantadas', 'fa-unlock', str(len(levantadas)),
-                     'Dejaron de figurar en los últimos %s días' % DIAS_LEVANTADAS, 'ok', levantadas),
-        ]
-        if not filtrado:
-            recuadros.insert(5, recuadro('sin_flota', 'Fuera de la flota', 'fa-question-circle',
-                                         str(len(sin_flota) + len(sin_vincular)),
-                                         '%s sin vehículo · %s sin vincular' % (len(sin_flota), len(sin_vincular)),
-                                         'atencion' if sin_flota or sin_vincular else 'ok', sin_flota + sin_vincular))
-
-        # Cobertura: vehículos (del filtro) que nunca se consultaron en el SAT.
-        Vehicle = self.env['fleet.vehicle']
-        cobertura = None
-        if 'captura_sat_estado' in Vehicle._fields and resumen_de:
-            filas = Vehicle.browse(list(resumen_de)).read(['captura_sat_estado', 'captura_sat_ultima_consulta'])
-            sin_consultar = [v['id'] for v in filas if v['captura_sat_estado'] == 'sin_consultar']
-            ultima = max((v['captura_sat_ultima_consulta'] for v in filas if v['captura_sat_ultima_consulta']), default=False)
-            cobertura = {'total': len(filas), 'sin_consultar': len(sin_consultar),
-                         'ultima': fields.Datetime.to_string(ultima) if ultima else False}
-            recuadros.append(recuadro('cobertura', 'Sin consultar en el SAT', 'fa-search', str(len(sin_consultar)),
-                                      'de %s · nunca se buscó su placa' % plural(len(filas), 'vehículo', 'vehículos'),
-                                      'atencion' if sin_consultar else 'ok', sin_consultar, modelo='fleet.vehicle'))
-
-        def barras(clave, vacio):
-            grupos = defaultdict(list)
-            for o in vigentes:
-                grupos[clave(o) or vacio].append(o)
-            filas = [{'label': k, 'n': len(v), 'monto': monto(v), 'ids': ids(v)} for k, v in grupos.items()]
-            return sorted(filas, key=lambda x: (-x['n'], -x['monto']))
-
-        veh = lambda o: o['_vehiculo'] or {}
-        return {
-            'total': len(vigentes),
-            'monto': monto(vigentes),
-            'vehiculos_n': len(placas),
-            'recuadros': recuadros,
-            'por_concepto': barras(lambda o: o['concepto'], _('Sin concepto')),
-            'por_razon_social': barras(lambda o: veh(o).get('razon_social') or (
-                _('Sin razón social') if o['_vehiculo'] else _('Fuera de la flota')), ''),
-            'por_financiera': barras(lambda o: veh(o).get('financiera'), _('Sin financiera')),
-            'filas': self._cap_filas(vigentes),
-            'cobertura': cobertura,
-        }
+    def _cap_situacion(self, ordenes):
+        """Una de SITUACIONES para la moto de estas órdenes."""
+        o = ordenes[0]
+        if not o['_vehiculo']:
+            return 'revisar'  # la placa no está en la flota
+        if all(x['_papeleta'] and x['_papeleta']['pagada'] for x in ordenes):
+            return 'levantar'  # ya se pagó: falta que el SAT retire la orden
+        motos = [v for v in (o['_vehiculo_actual'], o['_vehiculo_original']) if v]
+        if any(v['con_cliente'] and not v['captura_interna'] for v in motos):
+            return 'riesgo'
+        return 'retenida' if o['_vehiculo']['captura_interna'] else 'stock'
 
     def _cap_filas(self, vigentes):
         """Una fila por vehículo (o placa fuera de la flota), con sus órdenes y papeletas."""
@@ -378,6 +288,9 @@ class AdtFlota360CapturaSat(models.AbstractModel):
                 'placa': primera['placa'],
                 'vehicle_id': primera['_vid'] or False,
                 'match': primera['_match'],
+                'situacion': self._cap_situacion(lista),
+                'nueva': any(o['nueva'] for o in lista),
+                'razon': (primera['_vehiculo'] or {}).get('razon') or '',
                 'vehiculo': primera['_vehiculo'] or None,
                 'placa_original': primera['placa_original'] if primera['_cambio_placa'] else '',
                 'vehiculo_actual': primera['_vehiculo_actual'],
@@ -392,11 +305,11 @@ class AdtFlota360CapturaSat(models.AbstractModel):
                     'monto': o['monto'] or 0.0, 'dias': o['dias'],
                     'detectada': fields.Datetime.to_string(o['primera_vez_visto']) if o['primera_vez_visto'] else False,
                     'ultima_consulta': fields.Datetime.to_string(o['ultima_vez_visto']) if o['ultima_vez_visto'] else False,
-                    'hallazgos': o['hallazgos'],
-                    'gestion': self._etiqueta(self.env['adt.captura.sat'], 'gestion', o['gestion']),
+                    'gestion': o['gestion'],
+                    'nueva': o['nueva'],
                     'responsable': self._m2o(o['responsable_id']),
                     'papeleta': o['_papeleta'],
                 } for o in sorted(lista, key=lambda o: -(o['monto'] or 0.0))],
             })
-        filas.sort(key=lambda r: (NIVEL_ORDEN[r['nivel']], -r['monto'], -r['dias']))
-        return filas[:MAX_FILAS]
+        filas.sort(key=lambda r: (SITUACIONES.index(r['situacion']), not r['nueva'], -r['monto'], -r['dias']))
+        return filas

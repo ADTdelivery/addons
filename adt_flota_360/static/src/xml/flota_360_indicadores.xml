@@ -1,37 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
 
-    <!-- Misma barra superior que "Cartera y financieras" (adt_comercial), cuyos estilos reutiliza. -->
+    <!-- Vista SAT con el diseño del CRM: menú lateral (Reporte, Indicadores, Capturas), la sección activa
+         y el detalle de una captura. El contenido lo pinta el JS. -->
     <t t-name="adt_flota_360.Indicadores">
-        <div class="o_action adt_cart adt_find adt_sat">
-            <div class="adt_cart__scroll">
-                <header class="adt_cart__header">
-                    <div class="adt_find__top">
-                        <div class="adt_cart__titlebar">
-                            <h1 class="adt_cart__title">SAT</h1>
-                            <p class="adt_cart__subtitle" data-ref="subtitle"/>
-                        </div>
-                        <div class="adt_find__actions">
-                            <!-- Vehículos, financiera, cronograma y clientes: en un popup, como en Flota 360. -->
-                            <div class="adt_cart__fpop-wrap" data-ref="fpop"/>
-                            <button type="button" class="adt_cart__btn adt_cart__btn--ghost" data-action="refresh">
-                                <i class="fa fa-refresh" aria-hidden="true"/>Actualizar</button>
-                        </div>
+        <div class="o_action adt_fcrm adt_rep">
+            <div class="adt_fcrm__scroll">
+                <div class="adt_fcrm__shell">
+                    <aside class="adt_fcrm__aside" aria-label="Secciones SAT" data-ref="menu"/>
+                    <div class="adt_fcrm__content">
+                        <main class="adt_fcrm__main" data-ref="seccion"/>
                     </div>
-                    <div class="adt_find__facetas adt_cart__applied" data-ref="aplicados" aria-label="Filtros aplicados"/>
-                    <!-- Pestañas: papeletas del SAT y órdenes de captura cruzadas con la flota. -->
-                    <nav class="adt_sat__tabs" role="tablist" aria-label="Vistas SAT">
-                        <button type="button" role="tab" class="adt_sat__tab" data-tab="papeletas">
-                            <i class="fa fa-university" aria-hidden="true"/>Papeletas SAT</button>
-                        <button type="button" role="tab" class="adt_sat__tab" data-tab="capturas">
-                            <i class="fa fa-lock" aria-hidden="true"/>Captura SAT
-                            <span class="adt_sat__tab-n" data-ref="tab-capturas-n"/></button>
-                    </nav>
-                </header>
-                <div class="adt_cart__body adt_find__body" data-ref="body">
-                    <div class="adt_cart__empty">Calculando…</div>
                 </div>
             </div>
+            <div class="adt_fcrm__drawer-wrap" data-ref="detalle"/>
         </div>
     </t>
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'ADT Flota 360',
-    'version': '15.0.1.16.0',
+    'version': '15.0.1.22.0',
     'category': 'Human Resources/Fleet',
     'summary': 'Vista unificada del vehículo: buscador por placa, cliente o documento y estado de todos los módulos',
     'description': """
@@ -12,6 +12,8 @@ DNI/RUC o teléfono del cliente) y ver de un vistazo su estado en cada módulo:
 
 * Cuentas y cuotas (adt_comercial)
 * Papeletas del SAT Lima: estado de pago y días (adt_papeletas)
+* Vista SAT con un reporte diario de papeletas: placas con papeletas nuevas, placas que ya
+  tenían y las que dejaron de figurar, por razón social, con buscador, días anteriores y PDF
 * GPS / Traccar (adt_traccar_device, adt_mantenimiento_preventivo)
 * Trámite de placa y tracking de entrega (adt_tramite_placa, adt_tracking_moto)
 * Capturas (adt_captura), con una vista paso a paso: posibles capturas (cuotas
@@ -73,6 +75,7 @@ con las validaciones y el registro contable de ADT Comercial.
         'data/flota_360_transferencias_data.xml',
         'views/flota_360_transferencias_views.xml',
         'report/transferencia_report.xml',
+        'report/papeletas_report.xml',
         'views/flota_360_crm_views.xml',
     ],
     'assets': {
@@ -85,8 +88,11 @@ con las validaciones y el registro contable de ADT Comercial.
             'adt_flota_360/static/src/scss/carteras.scss',
             'adt_flota_360/static/src/js/cobranza_rentabilidad.js',
             'adt_flota_360/static/src/scss/cobranza_rentabilidad.scss',
+            'adt_flota_360/static/src/js/flota_360_reporte_sat.js',
+            'adt_flota_360/static/src/js/flota_360_capturas_sat.js',
             'adt_flota_360/static/src/js/flota_360_indicadores.js',
             'adt_flota_360/static/src/scss/flota_360_indicadores.scss',
+            'adt_flota_360/static/src/scss/flota_360_reporte_sat.scss',
             'adt_flota_360/static/src/js/flota_360_capturas.js',
             'adt_flota_360/static/src/scss/flota_360_capturas.scss',
             'adt_flota_360/static/src/js/flota_360_tracking.js',

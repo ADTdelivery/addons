@@ -10,3 +10,4 @@ from . import test_planilla
 from . import test_cliente_form
 from . import test_transferencias
 from . import test_crm
+from . import test_reporte_sat

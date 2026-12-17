@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+from datetime import timedelta
+
 from odoo import fields
 from odoo.tests.common import SavepointCase, tagged
 
@@ -72,10 +74,29 @@ class TestCapturaSatCruce(SavepointCase):
         self.assertFalse(fuera['vehicle_id'])
         self.assertEqual(fuera['match'], 'sin_flota')
 
-        recuadros = {r['key']: r for r in data['recuadros']}
-        self.assertIn(self.orden_pagada.id, recuadros['con_cliente']['ids'])
-        self.assertIn(self.orden_pagada.id, recuadros['pagadas']['ids'])
-        self.assertIn(self.orden_fuera.id, recuadros['sin_flota']['ids'])
+        # Cada moto cae en una sola situación: qué hacer con ella.
+        self.assertEqual((pagada['situacion'], suelta['situacion'], fuera['situacion']), ('levantar', 'stock', 'revisar'))
+
+    def test_marca_nueva_dura_hasta_la_siguiente_consulta(self):
+        ahora = fields.Datetime.now() + timedelta(days=30)  # posterior a cualquier consulta de la base
+        Orden = self.env['adt.captura.sat']
+        comun = {'concepto': 'Inf. RNT', 'monto': 10.0, 'ultima_vez_visto': ahora}
+        Orden.create(dict(comun, name='0099010', placa='CN1001', primera_vez_visto=ahora - timedelta(days=5)))
+        Orden.create(dict(comun, name='0099011', placa='CN1002', primera_vez_visto=ahora))
+        data = self.service.capturas_sat()
+        self.assertFalse(self._fila(data, 'CN1001')['nueva'])
+        self.assertTrue(self._fila(data, 'CN1002')['nueva'])
+        self.assertEqual(self.service.sat_novedades()['capturas'], 1)
+
+        # La siguiente consulta la vuelve a ver: deja de ser nueva.
+        Orden.search([('name', 'in', ('0099010', '0099011'))]).write({'ultima_vez_visto': ahora + timedelta(days=1)})
+        self.assertFalse(self._fila(self.service.capturas_sat(), 'CN1002')['nueva'])
+
+    def test_situacion_riesgo_si_no_esta_pagada(self):
+        self.env['adt.captura.sat'].create({'name': '0099005', 'placa': 'CS1001', 'vehicle_id': self.con_cliente.id,
+                                            'concepto': 'Inf. RNT', 'monto': 80.0,
+                                            'primera_vez_visto': fields.Datetime.now()})
+        self.assertEqual(self._fila(self.service.capturas_sat(), 'CS1001')['situacion'], 'riesgo')
 
     def test_placa_original_de_otro_vehiculo(self):
         # La placa original es de otra moto de la flota: la fila muestra los dos vehículos.
@@ -88,11 +109,4 @@ class TestCapturaSatCruce(SavepointCase):
         self.assertEqual(fila['vehiculo_original']['id'], self.con_cliente.id)
         self.assertTrue(fila['vehiculo_original']['con_cliente'])
         self.assertTrue(any('dos vehículos afectados' in h['texto'] for h in fila['hallazgos']))
-
-    def test_filtro_stock_excluye_fuera_de_flota(self):
-        data = self.service.capturas_sat(grupo='stock')
-        placas = {f['placa'] for f in data['filas']}
-        self.assertIn('CS1002', placas)
-        self.assertNotIn('CS1001', placas)
-        self.assertNotIn('ZZ9999', placas)
-        self.assertNotIn('sin_flota', {r['key'] for r in data['recuadros']})
+        self.assertEqual(fila['situacion'], 'riesgo')  # la otra moto la tiene un cliente

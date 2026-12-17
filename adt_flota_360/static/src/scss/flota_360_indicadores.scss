@@ -1,5 +1,5 @@
-// Indicadores SAT Lima: recuadros con los filtros de "Cartera y financieras"
-// (.adt_cart, de adt_comercial).
+// Piezas .adt_find__* y .adt_sat__* que usan Monitoreo GPS, Captura vehicular y Tracking (sobre .adt_cart,
+// de adt_comercial). La vista SAT no las usa: su diseño es el del CRM (flota_360_reporte_sat.scss).
 
 .adt_find {
     .adt_cart__body { max-width: 1200px; margin: 0 auto; }
@@ -76,7 +76,7 @@
 .adt_find__box-sub { margin-top: auto; color: var(--cart-muted); font-size: 12.5px; }
 
 // ------------------------------------------------------------------
-// Indicadores SAT Lima: recuadros de colores, barras, urgentes y fechas.
+// Recuadros de colores, barras, paneles y tablas (Monitoreo GPS).
 // ------------------------------------------------------------------
 
 .adt_sat {
@@ -206,14 +206,6 @@
     tbody tr.is-critico td:first-child { box-shadow: inset 4px 0 0 var(--cart-neg); }
     tbody tr.is-atencion td:first-child { box-shadow: inset 4px 0 0 var(--cart-warn); }
 }
-.adt_sat__rank {
-    display: inline-block;
-    min-width: 20px;
-    margin-right: 8px;
-    color: var(--cart-muted);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-}
 .adt_sat__motivo {
     display: inline-flex;
     align-items: center;
@@ -225,7 +217,6 @@
     &.is-critico { background: var(--cart-neg-bg); color: var(--cart-neg); .adt_sat__ico { color: inherit; } }
     &.is-atencion { background: var(--cart-warn-bg); color: var(--cart-warn); .adt_sat__ico { color: inherit; } }
 }
-.adt_sat__dias { font-weight: 700; &.is-critico { color: var(--cart-neg); } &.is-atencion { color: var(--cart-warn); } }
 .adt_sat__chip {
     display: inline-block;
     margin-left: 4px;
@@ -235,186 +226,4 @@
     font-weight: 600;
     &.is-critico { background: var(--cart-neg-bg); color: var(--cart-neg); }
 }
-
-// Fechas clave.
-.adt_sat__fechas { display: flex; flex-direction: column; margin: 0; }
-.adt_sat__fecha {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 9px 0;
-    border-top: 1px solid var(--cart-border);
-    &:first-child { border-top: 0; }
-    dt { color: var(--cart-ink-2); font-size: 13px; font-weight: 500; }
-    dd { margin: 0; text-align: right; }
-    &.is-critico .adt_sat__fecha-v { color: var(--cart-neg); }
-    &.is-ok .adt_sat__fecha-v { color: var(--cart-pos); }
-}
-.adt_sat__fecha-v { color: var(--cart-ink); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
-
-// Pestañas de la vista SAT: Papeletas SAT · Captura SAT.
-.adt_sat__tabs {
-    display: flex;
-    gap: 4px;
-    margin-top: 14px;
-    border-bottom: 1px solid var(--cart-border);
-}
-.adt_sat__tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: -1px;
-    padding: 8px 14px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: none;
-    color: var(--cart-ink-2);
-    font-size: 13.5px;
-    font-weight: 600;
-    cursor: pointer;
-    &:hover { color: var(--cart-ink); }
-    &:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cart-focus); border-radius: 4px 4px 0 0; }
-    &.is-active { border-bottom-color: var(--cart-ink); color: var(--cart-ink); }
-}
-.adt_sat__tab-n:not(:empty) {
-    padding: 0 7px;
-    border-radius: 999px;
-    background: var(--cart-neg-bg);
-    color: var(--cart-neg);
-    font-size: 11.5px;
-    font-variant-numeric: tabular-nums;
-}
-
-// Cruce de órdenes de captura con la flota y las papeletas.
-.adt_sat__cruce td { vertical-align: top; }
-.adt_sat__hallazgos {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: 12.5px;
-    li { display: flex; align-items: baseline; gap: 6px; padding: 1px 0; color: var(--cart-ink-2); }
-    li.is-critico { color: var(--cart-neg); font-weight: 600; }
-    li.is-atencion { color: var(--cart-warn); }
-    .adt_sat__ico { flex: none; }
-}
-.adt_sat__orden + .adt_sat__orden { margin-top: 8px; }
-.adt_sat__link {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--cart-info);
-    font-weight: 600;
-    cursor: pointer;
-    &:hover { text-decoration: underline; }
-    &:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cart-focus); border-radius: 3px; }
-}
 .adt_sat__chip.is-atencion { background: var(--cart-warn-bg); color: var(--cart-warn); }
-.adt_sat__cruce .adt_sat__chip { margin: 3px 0 0; }
-
-// Enlace a la placa original en la tabla del cruce.
-.adt_sat__origen { margin-top: 3px; .adt_sat__link { font-size: 12px; } }
-.adt_sat__cruce tbody tr[data-fila] { cursor: pointer; }
-.adt_sat__label {
-    display: block;
-    color: var(--cart-muted);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-}
-
-// Drawer: resumen de la orden de captura y de los vehículos afectados.
-.adt_sat__overlay { position: fixed; inset: 0; z-index: 1050; }
-.adt_sat__backdrop { position: absolute; inset: 0; background: rgba(16, 24, 40, .35); }
-.adt_sat__drawer {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    display: flex;
-    flex-direction: column;
-    // Sin min(): libsass (Odoo 15) lo toma como función de Sass y falla con px y %.
-    width: 760px;
-    max-width: 100%;
-    background: var(--cart-bg, #f7f8fa);
-    box-shadow: -8px 0 24px rgba(16, 24, 40, .18);
-    animation: adt_sat_drawer_in .18s ease-out;
-}
-@keyframes adt_sat_drawer_in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-.adt_sat__drawer-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 18px 24px;
-    border-top: 4px solid var(--cart-info);
-    border-bottom: 1px solid var(--cart-border);
-    background: var(--cart-surface);
-    h2 { margin: 4px 0 2px; color: var(--cart-ink); font-size: 22px; font-weight: 700; small { color: var(--cart-muted); font-size: 14px; font-weight: 600; } }
-    p { margin: 0; color: var(--cart-ink-2); font-size: 13px; }
-    &.is-critico { border-top-color: var(--cart-neg); }
-    &.is-atencion { border-top-color: var(--cart-warn); }
-}
-.adt_sat__close {
-    flex: none;
-    width: 32px;
-    height: 32px;
-    border: 1px solid var(--cart-border);
-    border-radius: 6px;
-    background: var(--cart-surface);
-    color: var(--cart-ink-2);
-    cursor: pointer;
-    &:hover { color: var(--cart-ink); border-color: var(--cart-border-strong); }
-    &:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--cart-focus); }
-}
-.adt_sat__drawer-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 16px 24px 32px;
-    > section + section { margin-top: 20px; }
-    h3 { margin: 0 0 8px; color: var(--cart-ink); font-size: 14px; font-weight: 700; }
-}
-.adt_sat__vehs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-.adt_sat__veh {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 14px 16px;
-    border: 1px solid var(--cart-border);
-    border-left: 4px solid var(--cart-warn);
-    border-radius: var(--cart-radius);
-    background: var(--cart-surface);
-    &.is-critico { border-left-color: var(--cart-neg); }
-    &.is-ok { border-left-color: var(--cart-pos); }
-    &.is-vacio { border-left-color: var(--cart-border-strong); }
-    header { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-    footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
-    .adt_sat__motivo.is-ok { background: var(--cart-pos-bg, #ecf8f1); color: var(--cart-pos); .adt_sat__ico { color: inherit; } }
-}
-.adt_sat__veh-placa { color: var(--cart-ink); font-size: 18px; font-weight: 700; letter-spacing: .02em; }
-.adt_sat__datos {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 4px 12px;
-    margin: 0;
-    font-size: 12.5px;
-    > div { display: contents; }
-    dt { color: var(--cart-muted); font-weight: 500; }
-    dd { margin: 0; color: var(--cart-ink); overflow-wrap: anywhere; }
-}
-.adt_sat__ordenes { margin: 0; padding: 0; list-style: none; }
-.adt_sat__orden-det {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 10px 14px;
-    border: 1px solid var(--cart-border);
-    border-radius: var(--cart-radius);
-    background: var(--cart-surface);
-    & + & { margin-top: 8px; }
-}
-.adt_sat__orden-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.adt_sat__orden-pap { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--cart-border); }

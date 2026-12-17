@@ -1,0 +1,147 @@
+// Vista SAT (Reporte, Indicadores y Capturas): piezas .adt_fcrm__* del CRM y lo propio de estas secciones.
+
+$rs-ink: #141B2D;
+$rs-muted: #566070;
+$rs-line: #E3E6EB;
+$rs-blue: #2F55D4;
+$rs-blue-d: #1E3FA8;
+$rs-blue-bg: #EEF2FE;
+$rs-crit: #8F1D17;
+$rs-crit-bg: #FDE8E8;
+$rs-ok-d: #14633B;
+$rs-ok-bg: #E4F4EA;
+$rs-warn: #7A4100;
+$rs-titulos: Manrope, Inter, system-ui, sans-serif;
+
+.adt_rep {
+    transition: opacity .15s;
+    &.is-cargando { opacity: .55; pointer-events: none; }
+    .adt_fcrm__kpis b { font-size: 28px; white-space: nowrap; &.is-crit { color: $rs-crit; } }
+    .adt_fcrm__tile.is-ok:not(.is-cero) { background: $rs-ok-bg; color: $rs-ok-d; }
+    .adt_fcrm__main > .adt_fcrm__kpis { flex: none; }
+}
+.adt_rep__fecha { display: flex; align-items: center; gap: 2px; }
+.adt_rep__avisos { display: flex; flex-direction: column; gap: 8px; &:empty { display: none; } }
+.adt_rep__lista { display: flex; flex-direction: column; gap: 16px; }
+.adt_rep__n { font-size: 12px; font-weight: 600; opacity: .75; }
+
+// Días anteriores: cada uno dice si trajo papeletas nuevas.
+.adt_rep__dias {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    margin: -3px;
+    padding: 3px;
+}
+.adt_rep__dia {
+    flex: 1 0 92px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 8px 12px;
+    border: 1px solid $rs-line;
+    border-radius: 12px;
+    background: #fff;
+    color: $rs-muted;
+    text-align: left;
+    white-space: nowrap;
+    b { color: $rs-ink; font-size: 13.5px; font-weight: 600; text-transform: capitalize; }
+    span { font-size: 12px; }
+    &:hover { border-color: #B9C6F5; }
+    &.is-nuevas span { color: $rs-crit; font-weight: 600; }
+    &.is-vacio { border-style: dashed; background: transparent; }
+    &[aria-current] { border-color: $rs-blue; border-style: solid; background: $rs-blue-bg; box-shadow: inset 0 0 0 1px $rs-blue; }
+}
+
+// Placa con su subtotal y, debajo, sus papeletas.
+.adt_rep__seccion .adt_fcrm__h2 { display: flex; align-items: center; gap: 8px; }
+.adt_rep__monto { font-family: $rs-titulos; font-size: 17px; font-weight: 800; color: $rs-ink; }
+.adt_fcrm__table.adt_rep__tabla {
+    table-layout: fixed;
+    th:nth-child(1) { width: 24%; } th:nth-child(2) { width: 10%; } th:nth-child(3) { width: 13%; }
+    th:nth-child(4) { width: 8%; } th:nth-child(5) { width: 27%; }
+    tbody td { padding: 9px 12px; }
+    tbody td:first-child { padding-left: 20px; }
+    tbody + tbody .adt_rep__placa > * { border-top: 1px solid $rs-line; }
+    .adt_rep__placa > * { padding: 10px 12px; background: #F8F9FB; }
+    .adt_rep__placa > th { padding-left: 20px; }
+    .adt_rep__placa > .is-monto { font-size: 15px; }
+}
+.adt_rep__placa-n {
+    margin-right: 12px;
+    padding: 4px 10px;
+    border: 1px solid #B9C6F5;
+    border-radius: 8px;
+    background: #fff;
+    color: $rs-ink;
+    font-family: $rs-titulos !important;
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    letter-spacing: .03em;
+}
+button.adt_rep__placa-n:hover { border-color: $rs-blue; color: $rs-blue-d; }
+.adt_rep__placa .adt_fcrm__pill { margin-right: 12px; }
+.adt_rep__de { color: $rs-muted; font-size: 12.5px; b { margin-right: 8px; color: $rs-ink; font-size: 13.5px; font-weight: 600; } }
+.adt_rep__viejo { display: block; margin-top: 3px; color: $rs-warn; font-size: 12px; }
+
+@media (max-width: 767px) {
+    .adt_rep .adt_fcrm__main { padding: 16px 16px 32px; }
+    .adt_rep .adt_fcrm__search { max-width: none; }
+}
+
+// Monto y enlace dentro de las cifras.
+.adt_rep .adt_fcrm__kpis .adt_fcrm__link { align-self: flex-start; font-size: 12.5px !important; }
+
+// Cantidad de nuevas en el menú lateral.
+.adt_rep .adt_fcrm__nav { position: relative; }
+.adt_rep__marca {
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    min-width: 20px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: $rs-crit;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+}
+
+// Capturas: qué hacer en cada grupo, y detalle lateral.
+.adt_fcrm p.adt_rep__paso {
+    align-self: flex-start;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: $rs-blue-bg;
+    color: $rs-blue-d !important;
+    font-size: 13px;
+    font-weight: 500;
+}
+.adt_fcrm__table.adt_rep__motos {
+    table-layout: fixed;
+    th .adt_rep__placa-n { display: inline-block; margin-bottom: 3px; }
+    tbody tr { cursor: pointer; &:hover > * { background: #FAFBFC; } }
+    .adt_rep__sub { display: block; margin-top: 3px; color: $rs-muted; font-size: 12.5px; }
+}
+.adt_rep__detalle.adt_fcrm__drawer { max-width: 640px; }
+.adt_rep__detalle-cuerpo {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 0;
+    overflow: auto;
+    padding: 20px 28px 40px;
+    .adt_fcrm__panel { flex: none; }
+}
+.adt_rep__datos {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    gap: 6px 12px;
+    dt { color: $rs-muted; }
+    dd { overflow-wrap: anywhere; }
+}
+.adt_rep__notas > li { padding: 4px 0 4px 14px; border-left: 3px solid #F2C27F; & + li { margin-top: 6px; } &.is-critico { border-color: $rs-crit; } }
+.adt_rep__orden { display: flex; flex-direction: column; gap: 3px; padding: 12px 0; border-top: 1px solid $rs-line;
+    > div { display: flex; justify-content: space-between; gap: 12px; } &:first-child { border-top: 0; padding-top: 0; } }
