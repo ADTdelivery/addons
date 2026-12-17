@@ -1,3 +1,5 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_adt_crm_webhook_log_manager,adt.crm.webhook.log manager,model_adt_crm_webhook_log,sales_team.group_sale_manager,1,0,0,0
 access_adt_crm_webhook_log_system,adt.crm.webhook.log system,model_adt_crm_webhook_log,base.group_system,1,1,1,1
+access_adt_crm_disciplina_all,adt.crm.disciplina todos,model_adt_crm_disciplina,sales_team.group_sale_salesman_all_leads,1,0,0,0
+access_adt_crm_reasignar_wizard,adt.crm.reasignar.wizard supervisor,model_adt_crm_reasignar_wizard,sales_team.group_sale_salesman_all_leads,1,1,1,1

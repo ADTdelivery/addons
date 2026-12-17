@@ -11,4 +11,54 @@
         <field name="nextcall" eval="(DateTime.now().replace(hour=13, minute=0, second=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
         <field name="active" eval="True"/>
     </record>
+
+    <!-- 13:00 UTC = 8:00 en Lima. -->
+    <record id="ir_cron_adt_crm_agenda" model="ir.cron">
+        <field name="name">ADT CRM: aviso de la agenda del día a cada vendedor</field>
+        <field name="model_id" ref="crm.model_crm_lead"/>
+        <field name="state">code</field>
+        <field name="code">model._adt_cron_agenda()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="numbercall">-1</field>
+        <field name="nextcall" eval="(DateTime.now().replace(hour=13, minute=5, second=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        <field name="active" eval="True"/>
+    </record>
+
+    <!-- 20:30 UTC = 15:30 en Lima: recordatorio a quien aún tiene pendientes del día. -->
+    <record id="ir_cron_adt_crm_agenda_tarde" model="ir.cron">
+        <field name="name">ADT CRM: recordatorio de pendientes por la tarde</field>
+        <field name="model_id" ref="crm.model_crm_lead"/>
+        <field name="state">code</field>
+        <field name="code">model._adt_cron_agenda(momento='tarde')</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="numbercall">-1</field>
+        <field name="nextcall" eval="(DateTime.now().replace(hour=20, minute=30, second=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        <field name="active" eval="True"/>
+    </record>
+
+    <!-- 11:00 UTC = 6:00 en Lima, antes de abrir. -->
+    <record id="ir_cron_adt_crm_proteccion" model="ir.cron">
+        <field name="name">ADT CRM: prospectos sin contacto vuelven a la bandeja</field>
+        <field name="model_id" ref="crm.model_crm_lead"/>
+        <field name="state">code</field>
+        <field name="code">model._adt_cron_proteccion()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="numbercall">-1</field>
+        <field name="nextcall" eval="(DateTime.now().replace(hour=11, minute=0, second=0)).strftime('%Y-%m-%d %H:%M:%S')"/>
+        <field name="active" eval="True"/>
+    </record>
+
+    <record id="ir_cron_adt_crm_reparto" model="ir.cron">
+        <field name="name">ADT CRM: reparto y reasignación de prospectos entrantes</field>
+        <field name="model_id" ref="crm.model_crm_lead"/>
+        <field name="state">code</field>
+        <field name="code">model._adt_cron_reparto()</field>
+        <field name="interval_number">30</field>
+        <field name="interval_type">minutes</field>
+        <field name="numbercall">-1</field>
+        <field name="active" eval="True"/>
+    </record>
 </odoo>

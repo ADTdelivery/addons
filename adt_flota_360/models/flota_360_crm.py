@@ -8,7 +8,8 @@ Pantalla de Flota 360 sobre las oportunidades de adt_crm (crm.lead):
 * Tablero por etapa (Nuevo → … → Aprobado) con arrastrar y soltar, o lista paginada;
   además las vistas Ganadas y Perdidas.
 * Ficha de la oportunidad: datos del prospecto, simulaciones, expediente, Sentinel y cuenta,
-  actividades (programar y marcar hechas) y bitácora.
+  actividades (programar y marcar hechas) e historia desde el primer contacto
+  (ver flota_360_crm_historia).
 
 La lógica (automatizaciones, deduplicación, creación del cliente) es de adt_crm; aquí solo se
 arma lo que pinta la pantalla. Como el resto de Flota 360, si adt_crm no está instalado la
@@ -17,6 +18,8 @@ solo ve lo que las reglas del CRM le permiten.
 """
 from datetime import timedelta
 
+import pytz
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 from odoo.osv import expression
@@ -24,6 +27,7 @@ from odoo.tools import html2plaintext
 
 POR_COLUMNA = 40
 POR_PAGINA = 60
+CERRADAS_RECIENTES = 5
 GRUPO_TODOS = 'sales_team.group_sale_salesman_all_leads'
 GRUPO_VENDEDOR = 'sales_team.group_sale_salesman'
 # Etapas que se pueden elegir a mano; «Ganado» lo pone la cuenta comercial al pasar a «en curso».
@@ -51,6 +55,17 @@ TIPOS_NOTA = {
     'whatsapp': ('fa-whatsapp', 'WhatsApp'),
     'visita': ('fa-map-marker', 'Visita'),
 }
+ZONA = pytz.timezone('America/Lima')
+
+
+def _dia(dt):
+    """Fecha en Lima de un Datetime UTC de Odoo."""
+    return pytz.utc.localize(dt).astimezone(ZONA).date()
+
+
+def dias_entre(desde, hasta):
+    """Días de calendario en Lima: 0 si fue el mismo día."""
+    return max((_dia(hasta) - _dia(desde)).days, 0)
 
 
 class AdtFlota360Crm(models.AbstractModel):
@@ -88,6 +103,8 @@ class AdtFlota360Crm(models.AbstractModel):
         dominio = [('type', '=', 'opportunity')]
         if vista == 'perdidas':
             dominio += [('active', '=', False)]
+        elif vista == 'cerradas':
+            dominio += ['|', ('active', '=', False), ('stage_id.is_won', '=', True)]
         elif vista == 'ganadas':
             dominio += [('active', '=', True), ('stage_id.is_won', '=', True)]
         else:
@@ -108,10 +125,16 @@ class AdtFlota360Crm(models.AbstractModel):
             dominio = expression.AND([dominio, Lead._adt_dominio_estancadas()])
         elif filtro == 'vencidas':
             dominio += [('activity_ids.date_deadline', '<', fields.Date.context_today(self))]
+        elif filtro == 'hoy':
+            dominio += [('activity_ids.date_deadline', '=', fields.Date.context_today(self))]
         elif filtro == 'sin_actividad':
             dominio += [('activity_ids', '=', False)]
         elif filtro == 'recompra':
             dominio += [('adt_tipo_oportunidad', '=', 'recompra')]
+        elif filtro == 'bandeja':
+            dominio += [('user_id', '=', False)]
+        elif filtro == 'en_pausa' and 'adt_pausa_hasta' in Lead._fields:
+            dominio += [('adt_pausa_hasta', '>=', fields.Date.context_today(self))]
         for palabra in (busqueda or '').split():
             dominio = expression.AND([dominio, [
                 '|', '|', '|', '|', '|',
@@ -131,11 +154,16 @@ class AdtFlota360Crm(models.AbstractModel):
         if lead.adt_alerta_cliente:
             alertas.append({'nivel': 'critico', 'texto': _('Cliente con crédito o «No prestar»')})
         vencida = lead.activity_ids.filtered(lambda a: a.date_deadline < hoy)
+        pausa = lead.adt_pausa_hasta if 'adt_pausa_hasta' in lead._fields else False
+        if not lead.user_id:
+            alertas.append({'nivel': 'atencion', 'texto': _('Sin asignar')})
         if vencida:
             alertas.append({'nivel': 'critico', 'texto': _('Actividad vencida')})
+        elif pausa and pausa >= hoy:
+            alertas.append({'nivel': 'neutral', 'texto': _('En pausa hasta %s') % pausa.strftime('%d/%m')})
         elif not lead.activity_ids:
             limite_contacto = fields.Datetime.now() - timedelta(days=params['dias_sin_contacto'])
-            limite_estancada = fields.Datetime.now() - timedelta(days=params['dias_estancado'])
+            limite_estancada = fields.Datetime.now() - timedelta(days=lead.stage_id._adt_tiempo_maximo())
             if lead.stage_id.adt_clave == 'nuevo' and lead.create_date <= limite_contacto:
                 alertas.append({'nivel': 'atencion', 'texto': _('Sin contactar')})
             elif lead.date_last_stage_update and lead.date_last_stage_update <= limite_estancada:
@@ -148,7 +176,7 @@ class AdtFlota360Crm(models.AbstractModel):
 
     def _crm_tarjeta(self, lead, hoy, params, canales, tipos):
         actividad = lead.activity_ids.sorted('date_deadline')[:1]
-        dias_etapa = (fields.Datetime.now() - lead.date_last_stage_update).days \
+        dias_etapa = dias_entre(lead.date_last_stage_update, fields.Datetime.now()) \
             if lead.date_last_stage_update else 0
         return {
             'id': lead.id,
@@ -172,6 +200,8 @@ class AdtFlota360Crm(models.AbstractModel):
             'dias_etapa': dias_etapa,
             'creado': fields.Datetime.to_string(lead.create_date),
             'cerrado': fields.Datetime.to_string(lead.date_closed) if lead.date_closed else '',
+            # Días de calendario desde el primer contacto hasta el cierre (o hasta hoy).
+            'dias': dias_entre(lead.create_date, self._crm_cierre(lead) or fields.Datetime.now()),
             'motivo_perdida': lead.lost_reason.name or '',
             'perdida': not lead.active,
             'actividad': {
@@ -180,7 +210,9 @@ class AdtFlota360Crm(models.AbstractModel):
                 'icono': actividad.activity_type_id.icon or 'fa-tasks',
                 'vencida': actividad.date_deadline < hoy,
                 'hoy': actividad.date_deadline == hoy,
+                'dias_vencida': max((hoy - actividad.date_deadline).days, 0),
             } if actividad else None,
+            'sin_contactar': lead.stage_id.adt_clave == 'nuevo' and not lead.adt_ultimo_intento,
             'alertas': self._crm_alertas(lead, hoy, params),
         }
 
@@ -216,6 +248,7 @@ class AdtFlota360Crm(models.AbstractModel):
             'vista': vista,
             'modo': modo,
             'uid': self.env.uid,
+            'usuario': self.env.user.name,
             've_todo': self.env.user.has_group(GRUPO_TODOS),
             'puede_editar': Lead.check_access_rights('write', raise_exception=False),
             'puede_crear': Lead.check_access_rights('create', raise_exception=False),
@@ -229,7 +262,14 @@ class AdtFlota360Crm(models.AbstractModel):
             'filtros_n': {
                 'sin_contactar': Lead.search_count(expression.AND([base, Lead._adt_dominio_sin_contactar()]))
                 if filtro != 'sin_contactar' else None,
+                'bandeja': Lead.search_count(self._crm_dominio('abiertas', busqueda, None, canal, 'bandeja'))
+                if filtro != 'bandeja' and not asesora else None,
             },
+            # «Para atender hoy»: cada cuadro es también un filtro del tablero.
+            'atender': {f: Lead.search_count(self._crm_dominio('abiertas', busqueda, asesora, canal, f))
+                        for f in ('hoy', 'vencidas', 'sin_contactar', 'estancadas')},
+            'es_admin': self.env.user.has_group('base.group_system'),
+            'reportes': self._crm_reportes() if self.env.user.has_group(GRUPO_TODOS) else [],
         }
 
         if modo == 'tablero' and vista in (None, '', 'abiertas'):
@@ -240,7 +280,7 @@ class AdtFlota360Crm(models.AbstractModel):
                                     limit=POR_COLUMNA)
                 n = por_etapa.get(s.id, {}).get('n', 0)
                 columnas.append({
-                    'clave': s.adt_clave, 'nombre': s.name, 'n': n,
+                    'clave': s.adt_clave, 'nombre': s.name, 'n': n, 'ritmo': s._adt_tiempo_maximo(),
                     'monto': por_etapa.get(s.id, {}).get('monto', 0.0),
                     'items': [tarjeta(l) for l in leads], 'hay_mas': n > len(leads),
                 })
@@ -248,7 +288,7 @@ class AdtFlota360Crm(models.AbstractModel):
             res['total'] = conteos['abiertas']
         else:
             dominio = self._crm_dominio(vista, busqueda, asesora, canal, filtro)
-            orden = 'date_closed desc, id desc' if vista in ('ganadas', 'perdidas') else 'write_date desc, id desc'
+            orden = 'date_closed desc, id desc' if vista in ('ganadas', 'perdidas', 'cerradas') else 'write_date desc, id desc'
             leads = Lead.search(dominio, order=orden, offset=int(offset or 0), limit=POR_PAGINA)
             total = Lead.search_count(dominio)
             res.update({
@@ -256,6 +296,11 @@ class AdtFlota360Crm(models.AbstractModel):
                 'total': total,
                 'hay_mas': int(offset or 0) + len(leads) < total,
             })
+        if vista != 'cerradas':
+            # Las últimas cerradas van siempre debajo del tablero.
+            ultimas = Lead.search(self._crm_dominio('cerradas', busqueda, asesora, canal),
+                                  order='date_closed desc, id desc', limit=CERRADAS_RECIENTES)
+            res['cerradas'] = [tarjeta(l) for l in ultimas]
         return res
 
     @api.model
@@ -265,6 +310,37 @@ class AdtFlota360Crm(models.AbstractModel):
             return {}
         user_id = self.env.uid if asesora == 'yo' else (int(asesora) if asesora and asesora != 'ninguna' else None)
         return self.env['adt.crm.dashboard'].get_dashboard_data(user_id=user_id)
+
+    # Reportes del supervisor que agrega adt_crm (si están instalados).
+    REPORTES_CRM = [
+        ('disciplina', 'adt_crm.action_adt_crm_disciplina', 'Disciplina', 'fa-check-square-o'),
+        ('comisiones', 'adt_crm.action_adt_crm_comisiones', 'Comisiones', 'fa-money'),
+        ('reasignar', 'adt_crm.action_adt_crm_reasignar', 'Reasignar cartera', 'fa-exchange'),
+        ('reglas', 'adt_crm.action_adt_crm_reglas', 'Reglas comerciales', 'fa-cog'),
+        ('ritmo', 'adt_crm.action_adt_crm_ritmo_etapas', 'Ritmo por etapa', 'fa-calendar-check-o'),
+        ('motivos', 'crm.crm_lost_reason_action', 'Motivos de pérdida', 'fa-thumbs-o-down'),
+    ]
+    # Configuración del CRM: solo administradores (Ajustes de Odoo).
+    REPORTES_ADMIN = ('reglas', 'ritmo', 'motivos')
+
+    def _crm_reportes(self):
+        admin = self.env.user.has_group('base.group_system')
+        return [{'clave': clave, 'nombre': _(nombre), 'icono': icono}
+                for clave, xmlid, nombre, icono in self.REPORTES_CRM
+                if (admin or clave not in self.REPORTES_ADMIN) and self.env.ref(xmlid, raise_if_not_found=False)]
+
+    @api.model
+    def crm_reporte(self, clave):
+        """Acción de un reporte del supervisor (disciplina, comisiones, reasignar cartera)."""
+        if not self.env.user.has_group(GRUPO_TODOS):
+            raise UserError(_('Solo el supervisor puede abrir este reporte.'))
+        if clave in self.REPORTES_ADMIN and not self.env.user.has_group('base.group_system'):
+            raise UserError(_('Solo un administrador puede cambiar la configuración del CRM.'))
+        xmlid = {c: x for c, x, _n, _i in self.REPORTES_CRM}.get(clave)
+        accion = self.env.ref(xmlid, raise_if_not_found=False) if xmlid else None
+        if not accion:
+            raise UserError(_('Este reporte no está disponible: actualiza el módulo adt_crm.'))
+        return accion.sudo().read()[0]
 
     @api.model
     def crm_catalogos(self):
@@ -349,6 +425,7 @@ class AdtFlota360Crm(models.AbstractModel):
                 'expediente': {'id': expediente.id, 'nombre': expediente.display_name,
                                'estado': lead.adt_expediente_estado or ''} if expediente else None,
                 'cuenta': api_dict['cuenta'],
+                'simulacion_vencida': lead._adt_simulacion_vencida(),
             },
             'actividades': [{
                 'id': a.id, 'tipo': a.activity_type_id.name or '', 'icono': a.activity_type_id.icon or 'fa-tasks',
@@ -356,33 +433,11 @@ class AdtFlota360Crm(models.AbstractModel):
                 'fecha': fields.Date.to_string(a.date_deadline), 'responsable': a.user_id.name or '',
                 'vencida': a.date_deadline < hoy, 'hoy': a.date_deadline == hoy,
             } for a in lead.activity_ids.sorted('date_deadline')],
-            'historial': self._crm_historial(lead),
         })
+        historia = self._crm_historia(lead)
+        d['historial'] = historia.pop('eventos')
+        d['historia'] = historia
         return d
-
-    def _crm_historial(self, lead):
-        eventos = []
-        mensajes = lead.message_ids.filtered(lambda m: m.message_type in ('comment', 'notification'))[:60].sudo()
-        for m in mensajes:
-            texto = html2plaintext(m.body or '').strip()
-            cambios = [{'campo': t.field_desc, 'antes': t.old_value_char or '', 'despues': t.new_value_char or ''}
-                       for t in m.tracking_value_ids]
-            if not texto and not cambios:
-                continue
-            tipo = 'sistema'
-            if m.message_type == 'comment':
-                tipo = 'nota'
-                for clave, (_icono, etiqueta) in TIPOS_NOTA.items():
-                    if texto.startswith(etiqueta + ':'):
-                        tipo = clave
-                        break
-            elif any(c['campo'] in ('Etapa', 'Stage') for c in cambios):
-                tipo = 'etapa'
-            eventos.append({
-                'id': m.id, 'tipo': tipo, 'fecha': fields.Datetime.to_string(m.date),
-                'autor': m.author_id.name or '', 'texto': texto, 'cambios': cambios,
-            })
-        return eventos
 
     # ------------------------------------------------------------------ edición
 
@@ -441,6 +496,7 @@ class AdtFlota360Crm(models.AbstractModel):
             raise UserError(_('La oportunidad se gana sola cuando su cuenta comercial pasa a «en curso».'))
         leads = Lead.search([('id', 'in', [int(i) for i in ids or []]), ('type', '=', 'opportunity'),
                              ('stage_id.is_won', '=', False)])
+        leads._adt_validar_evaluacion(etapa)
         leads.filtered(lambda l: l.stage_id != etapa).write({'stage_id': etapa.id})
         return len(leads)
 
@@ -503,6 +559,18 @@ class AdtFlota360Crm(models.AbstractModel):
             'note': (nota or '').strip() or False,
             'user_id': int(user_id) if user_id else (lead.user_id.id or self.env.uid),
         })
+        return True
+
+    @api.model
+    def crm_reprogramar(self, actividad_id, fecha):
+        actividad = self.env['mail.activity'].browse(int(actividad_id or 0)).exists()
+        if not actividad or actividad.res_model != 'crm.lead':
+            raise UserError(_('La actividad ya no existe.'))
+        self._crm_lead(actividad.res_id)
+        fecha = fields.Date.to_date(fecha) if fecha else None
+        if not fecha or fecha < fields.Date.context_today(self):
+            raise UserError(_('Elige una fecha de hoy en adelante.'))
+        actividad.write({'date_deadline': fecha})
         return True
 
     @api.model

@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Página del link personal del vendedor (/quiero-mi-moto/CÓDIGO). El vendedor la comparte en
+         su Facebook o WhatsApp; el prospecto deja sus datos y queda a nombre del vendedor. -->
+    <template id="pagina_vendedor" name="ADT CRM: link del vendedor">
+        <t t-set="titulo" t-value="'Financia tu mototaxi' + (' con ' + nombre_vendedor if nombre_vendedor else '')"/>
+        &lt;!DOCTYPE html&gt;
+        <html lang="es">
+            <head>
+                <meta charset="utf-8"/>
+                <meta name="viewport" content="width=device-width, initial-scale=1"/>
+                <title t-esc="titulo"/>
+                <meta property="og:title" t-att-content="titulo"/>
+                <meta property="og:description" content="Déjanos tus datos y te enviamos tu simulación de cuotas."/>
+                <meta property="og:image" t-att-content="base_url + '/web/binary/company_logo'"/>
+                <meta name="robots" content="noindex"/>
+                <style>
+                    *{box-sizing:border-box}
+                    body{margin:0;background:#F4F5F9;color:#12142B;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+                    .w{max-width:440px;margin:0 auto;padding:24px 20px 40px}
+                    .logo{height:44px;display:block;margin:4px 0 20px}
+                    h1{font-size:26px;font-weight:800;margin:0 0 6px;line-height:1.2}
+                    .sub{color:#5B6077;font-size:16px;margin:0 0 22px;line-height:1.4}
+                    .card{background:#fff;border-radius:20px;padding:20px}
+                    label{display:block;font-weight:700;font-size:14px;color:#3D4259;margin:0 0 6px}
+                    .op{float:right;font-weight:400;color:#5B6077}
+                    input,select,textarea{width:100%;height:54px;border:1.5px solid #C4C8D8;border-radius:14px;padding:0 14px;font-size:17px;font-family:inherit;background:#fff;color:#12142B}
+                    textarea{height:84px;padding:12px 14px;resize:vertical}
+                    input:focus,select:focus,textarea:focus{outline:none;border:2px solid #1B2480;box-shadow:0 0 0 3px #D5D9F7}
+                    .f{margin-bottom:16px}
+                    .trampa{position:absolute;left:-9999px}
+                    label.acepta{display:flex;gap:12px;align-items:flex-start;font-weight:500;font-size:15px;line-height:1.4;color:#3A3D57;cursor:pointer}
+                    label.acepta input{width:24px;height:24px;min-width:24px;margin:0;accent-color:#1B2480}
+                    label.acepta a{color:#1B2480}
+                    button{width:100%;height:58px;border:0;border-radius:18px;background:#1B2480;color:#fff;font-size:18px;font-weight:700;font-family:inherit}
+                    button[disabled]{opacity:.6}
+                    .err{color:#B3261E;font-weight:700;font-size:14px;margin-top:6px;display:none}
+                    .ok{display:none;text-align:center}
+                    .ok .ico{width:64px;height:64px;border-radius:32px;background:#DFF3E8;color:#0E7A4B;font-size:34px;line-height:64px;margin:8px auto 14px}
+                    .wa{display:block;margin-top:18px;height:56px;line-height:56px;border-radius:18px;border:1.5px solid #1B2480;color:#1B2480;font-weight:700;text-decoration:none}
+                    .vend{display:flex;align-items:center;gap:12px;margin:0 0 18px}
+                    .av{width:44px;height:44px;border-radius:22px;background:#E8EAFB;color:#1B2480;font-weight:800;display:flex;align-items:center;justify-content:center}
+                    .pie{color:#6B7088;font-size:12px;text-align:center;margin-top:18px;line-height:1.4}
+                </style>
+            </head>
+            <body>
+                <div class="w">
+                    <img class="logo" src="/web/binary/company_logo" alt="ADT"/>
+                    <h1>Tu mototaxi propia, en cuotas</h1>
+                    <p class="sub">Déjanos tus datos y te enviamos tu simulación de cuotas por WhatsApp.</p>
+                    <div class="vend" t-if="nombre_vendedor">
+                        <div class="av" t-esc="(nombre_vendedor or 'A')[:1].upper()"/>
+                        <div><b t-esc="nombre_vendedor"/><br/><span class="sub" style="font-size:14px">Tu asesor de ventas</span></div>
+                    </div>
+                    <div class="card">
+                        <form id="f" novalidate="novalidate" t-att-data-codigo="codigo">
+                            <div class="f">
+                                <label for="nombre">Nombre</label>
+                                <input id="nombre" name="nombre" autocomplete="name" maxlength="120" required="required"/>
+                                <div class="err" data-err="nombre"/>
+                            </div>
+                            <div class="f">
+                                <label for="celular">Celular</label>
+                                <input id="celular" name="celular" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" placeholder="9XX XXX XXX" required="required"/>
+                                <div class="err" data-err="celular"/>
+                            </div>
+                            <div class="f">
+                                <label for="dni">DNI <span class="op">Opcional</span></label>
+                                <input id="dni" name="dni" inputmode="numeric" maxlength="12"/>
+                            </div>
+                            <div class="f" t-if="vehiculos">
+                                <label for="vehiculo_id">¿Qué moto te interesa? <span class="op">Opcional</span></label>
+                                <select id="vehiculo_id" name="vehiculo_id">
+                                    <option value="">Aún no sé</option>
+                                    <t t-foreach="vehiculos" t-as="v">
+                                        <option t-att-value="v.id" t-esc="v.name"/>
+                                    </t>
+                                </select>
+                            </div>
+                            <div class="f">
+                                <label for="mensaje">Mensaje <span class="op">Opcional</span></label>
+                                <textarea id="mensaje" name="mensaje" maxlength="1000"/>
+                            </div>
+                            <div class="f">
+                                <label class="acepta"><input type="checkbox" id="acepta_datos" name="acepta_datos" value="1" required="required"/>
+                                    <span>Acepto que ADT Corporación use mis datos para contactarme sobre mi financiamiento<t t-if="url_privacidad"> (<a t-att-href="url_privacidad" target="_blank" rel="noopener">política de privacidad</a>)</t>.</span></label>
+                                <div class="err" data-err="acepta_datos" role="alert"/>
+                            </div>
+                            <input class="trampa" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/>
+                            <button type="submit" id="enviar">Quiero mi simulación</button>
+                            <div class="err" data-err="general" role="alert"/>
+                        </form>
+                        <div class="ok" id="ok" role="status">
+                            <div class="ico">✓</div>
+                            <h1 style="font-size:22px">¡Listo!</h1>
+                            <p class="sub" style="margin:0"><t t-if="nombre_vendedor"><t t-esc="nombre_vendedor"/> te escribirá</t><t t-else="">Te escribiremos</t> muy pronto.</p>
+                            <a t-if="whatsapp_vendedor" class="wa" t-att-href="whatsapp_vendedor">Escribir ahora por WhatsApp</a>
+                        </div>
+                    </div>
+                    <p class="pie">Usamos tus datos solo para contactarte sobre tu financiamiento.</p>
+                </div>
+                <script>
+                    (function () {
+                        var f = document.getElementById('f');
+                        var btn = document.getElementById('enviar');
+                        function err(campo, texto) {
+                            var e = f.querySelector('[data-err="' + campo + '"]');
+                            if (e) { e.textContent = texto || ''; e.style.display = texto ? 'block' : 'none'; }
+                        }
+                        f.addEventListener('submit', function (ev) {
+                            ev.preventDefault();
+                            ['nombre', 'celular', 'acepta_datos', 'general'].forEach(function (c) { err(c, ''); });
+                            var datos = {};
+                            new FormData(f).forEach(function (v, k) { datos[k] = v; });
+                            datos.celular = (datos.celular || '').replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, '');
+                            datos.v = f.getAttribute('data-codigo') || '';
+                            var mal = false;
+                            if (!datos.nombre.trim()) { err('nombre', 'Ingresa tu nombre.'); mal = true; }
+                            if (!/^9\d{8}$/.test(datos.celular)) { err('celular', 'El celular debe tener 9 dígitos y empezar con 9.'); mal = true; }
+                            if (!document.getElementById('acepta_datos').checked) { err('acepta_datos', 'Para continuar, acepta que te contactemos con tus datos.'); mal = true; }
+                            if (mal) { return; }
+                            btn.disabled = true;
+                            btn.textContent = 'Enviando…';
+                            fetch('/adt_crm/public/lead', {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: JSON.stringify(datos)})
+                                .then(function (r) { return r.json().then(function (j) { return {status: r.status, j: j}; }); })
+                                .then(function (res) {
+                                    if (res.status === 200 &amp;&amp; res.j.ok) {
+                                        f.style.display = 'none';
+                                        document.getElementById('ok').style.display = 'block';
+                                        return;
+                                    }
+                                    var errores = res.j.errores || {};
+                                    Object.keys(errores).forEach(function (c) { err(c, errores[c]); });
+                                    if (!Object.keys(errores).length) { err('general', res.j.error || 'No se pudo enviar. Intenta de nuevo.'); }
+                                    btn.disabled = false; btn.textContent = 'Quiero mi simulación';
+                                })
+                                .catch(function () {
+                                    err('general', 'Sin conexión. Revisa tu internet e intenta de nuevo.');
+                                    btn.disabled = false; btn.textContent = 'Quiero mi simulación';
+                                });
+                        });
+                    })();
+                </script>
+            </body>
+        </html>
+    </template>
+</odoo>

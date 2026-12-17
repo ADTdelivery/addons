@@ -6,11 +6,64 @@
         <field name="inherit_id" ref="crm.res_config_settings_view_form"/>
         <field name="arch" type="xml">
             <xpath expr="//div[@data-key='crm']" position="inside">
-                <h2>ADT: seguimiento</h2>
+                <!-- Reglas comerciales ADT: todo lo que define cómo trabajan los vendedores con sus
+                     prospectos. El ritmo de seguimiento por etapa está en CRM › Configuración › Etapas. -->
+                <div class="o_setting_container" name="adt_crm_reglas_titulo">
+                    <div class="alert alert-info mt16 mb0" role="status">
+                        <b>Reglas comerciales ADT.</b> Los cambios se aplican desde que guardas: a los prospectos,
+                        a los avisos y a la app de ventas. La próxima acción automática de cada etapa se configura en
+                        <button name="%(adt_crm.action_adt_crm_ritmo_etapas)d" type="action" class="btn-link p-0 align-baseline" string="Ritmo por etapa"/>.
+                    </div>
+                </div>
+                <h2>ADT: reparto de prospectos</h2>
+                <div class="row mt16 o_settings_container" name="adt_crm_reparto">
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_right_pane">
+                            <label for="adt_crm_equipo_entrante_id"/>
+                            <div class="text-muted">Equipo que recibe los prospectos de la web, Facebook y WhatsApp. Se reparten por turnos entre sus miembros; su líder recibe la bandeja.</div>
+                            <div class="content-group mt16">
+                                <field name="adt_crm_equipo_entrante_id"/>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_left_pane"><field name="adt_crm_reparto_manual"/></div>
+                        <div class="o_setting_right_pane">
+                            <label for="adt_crm_reparto_manual"/>
+                            <div class="text-muted">Los prospectos que entran solos quedan en la bandeja del supervisor.</div>
+                            <div class="content-group mt16">
+                                <div attrs="{'invisible': [('adt_crm_reparto_manual', '=', True)]}">
+                                <div><field name="adt_crm_horas_contacto" class="oe_inline"/> hora(s) hábiles para contactarlo antes de pasarlo al siguiente</div>
+                                <div><field name="adt_crm_max_reasignaciones" class="oe_inline"/> reasignación(es) antes de ir a la bandeja</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_right_pane">
+                            <span class="o_form_label">Horario de atención (hora de Lima)</span>
+                            <div class="text-muted">El reparto y el plazo para contactar solo corren en este horario.</div>
+                            <div class="content-group mt16">
+                                <div>De <field name="adt_crm_hora_inicio" class="oe_inline"/> a <field name="adt_crm_hora_fin" class="oe_inline"/> horas</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <h2>ADT: seguimiento del vendedor</h2>
                 <div class="row mt16 o_settings_container" name="adt_crm_seguimiento">
                     <div class="col-12 col-lg-6 o_setting_box">
                         <div class="o_setting_right_pane">
-                            <span class="o_form_label">Alertas de seguimiento</span>
+                            <span class="o_form_label">Resultado de cada contacto</span>
+                            <div class="text-muted">Lo que pasa cuando el vendedor registra «No contestó» o «Pidió tiempo» en la app.</div>
+                            <div class="content-group mt16">
+                                <div><field name="adt_crm_max_intentos" class="oe_inline"/> «No contestó» seguidos y se cierra como perdida</div>
+                                <div><field name="adt_crm_pausa_max_dias" class="oe_inline"/> día(s) como máximo de pausa («pidió tiempo»)</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_right_pane">
+                            <span class="o_form_label">Alertas al supervisor</span>
                             <div class="text-muted">Se revisan cada mañana y crean una actividad al responsable.</div>
                             <div class="content-group mt16">
                                 <div><field name="adt_crm_dias_sin_contacto" class="oe_inline"/> día(s) sin contactar a un prospecto nuevo</div>
@@ -18,11 +71,84 @@
                             </div>
                         </div>
                     </div>
+                </div>
+                <h2>ADT: dueño del prospecto</h2>
+                <div class="row mt16 o_settings_container" name="adt_crm_proteccion">
                     <div class="col-12 col-lg-6 o_setting_box">
                         <div class="o_setting_right_pane">
-                            <label for="adt_crm_equipo_entrante_id"/>
-                            <div class="text-muted">Equipo que recibe los prospectos de la web, Facebook y WhatsApp.</div>
-                            <field name="adt_crm_equipo_entrante_id" class="mt8"/>
+                            <span class="o_form_label">Protección</span>
+                            <div class="text-muted">Se cuenta desde el último contacto registrado (avanzó o pidió tiempo). «No contestó» no la renueva.</div>
+                            <div class="content-group mt16">
+                                <div><field name="adt_crm_dias_proteccion" class="oe_inline"/> día(s) sin contacto y vuelve a la bandeja</div>
+                                <div><field name="adt_crm_dias_extra_pausa" class="oe_inline"/> día(s) de gracia al terminar una pausa</div>
+                                <div>Avisar al vendedor <field name="adt_crm_dias_aviso_proteccion" class="oe_inline"/> día(s) antes</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_left_pane"><field name="adt_crm_proteccion_pausada"/></div>
+                        <div class="o_setting_right_pane">
+                            <label for="adt_crm_proteccion_pausada"/>
+                            <div class="text-muted">Nadie pierde prospectos por falta de contacto, pero los avisos siguen llegando. Úsalo mientras los vendedores se acostumbran a la app.</div>
+                            <div class="content-group mt16">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <h2>ADT: avisos al celular del vendedor</h2>
+                <div class="row mt16 o_settings_container" name="adt_crm_avisos">
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_left_pane"><field name="adt_crm_agenda_activa"/></div>
+                        <div class="o_setting_right_pane">
+                            <label for="adt_crm_agenda_activa"/>
+                            <div class="text-muted">Cuántas acciones tiene vencidas y para hoy.</div>
+                            <div class="content-group mt16">
+                                <div>A las <field name="adt_crm_hora_agenda" widget="float_time" class="oe_inline"/> (hora de Lima)</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_left_pane"><field name="adt_crm_recordatorio_activo"/></div>
+                        <div class="o_setting_right_pane">
+                            <label for="adt_crm_recordatorio_activo"/>
+                            <div class="text-muted">Solo a quien aún tiene pendientes del día o vencidas.</div>
+                            <div class="content-group mt16">
+                                <div>A las <field name="adt_crm_hora_recordatorio" widget="float_time" class="oe_inline"/> (hora de Lima)</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <h2>ADT: comisiones</h2>
+                <div class="row mt16 o_settings_container" name="adt_crm_comisiones">
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_left_pane"><field name="adt_crm_comision_solo_prospecto_previo"/></div>
+                        <div class="o_setting_right_pane">
+                            <label for="adt_crm_comision_solo_prospecto_previo"/>
+                            <div class="text-muted">Desactivado (recomendado): la venta de un cliente que llegó listo para financiar y que nadie tenía cuenta para quien hizo el expediente. Toda comisión queda «por validar» hasta que el supervisor la revisa.</div>
+                            <div class="content-group mt16">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <h2>ADT: app de ventas</h2>
+                <div class="row mt16 o_settings_container" name="adt_crm_app">
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_right_pane">
+                            <label for="adt_crm_plazos_simulacion"/>
+                            <div class="text-muted">Plazos que el vendedor puede elegir al simular desde la ficha del prospecto.</div>
+                            <div class="content-group mt16">
+                                <field name="adt_crm_plazos_simulacion" placeholder="12,18,24,36"/>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <h2>ADT: datos personales</h2>
+                <div class="row mt16 o_settings_container" name="adt_crm_privacidad">
+                    <div class="col-12 col-lg-6 o_setting_box">
+                        <div class="o_setting_right_pane">
+                            <label for="adt_crm_url_privacidad"/>
+                            <div class="text-muted">La página del link del vendedor pide aceptar el uso de los datos (Ley 29733) y enlaza a esta política.</div>
+                            <field name="adt_crm_url_privacidad" placeholder="https://adt.pe/privacidad" widget="url"/>
                         </div>
                     </div>
                 </div>

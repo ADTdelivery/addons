@@ -10,15 +10,18 @@ Todas las rutas son JSON-RPC (POST, `{"jsonrpc": "2.0", "params": {...}}`) y res
 Ver doc/API_CRM_MOVIL.md.
 """
 import logging
+from datetime import date, timedelta
 
 from odoo import _, fields, http
 from odoo.exceptions import UserError, ValidationError
 from odoo.http import request
+from odoo.tools import plaintext2html
 
 from odoo.addons.adt_clientes_extension.models.res_partner import ClienteInvalido
 from odoo.addons.adt_expedientes.controllers.json_utils import json_safe
 
 from ..models.crm_lead import CANALES, PERFILES
+from ..models.crm_lead_seguimiento import ESTADOS_COMISION, RESULTADOS
 
 _logger = logging.getLogger(__name__)
 
@@ -90,8 +93,12 @@ class AdtCrmMobileAPI(http.Controller):
 
     def _env(self, user):
         """Entorno como la asesora (autoría en el historial) con permisos de sistema; el
-        alcance de lo que ve se limita con _dominio_alcance."""
-        return request.env(user=user.id, su=True)
+        alcance de lo que ve se limita con _dominio_alcance. Con su idioma (motivos, tipos de
+        actividad) y su zona horaria («hoy» es el día de Lima, no el UTC)."""
+        instalados = [codigo for codigo, _nombre in request.env['res.lang'].sudo().get_installed()]
+        idioma = next((c for c in [user.lang] + instalados if c in instalados and c.startswith('es')), user.lang)
+        contexto = dict(request.context, lang=idioma, tz=user.tz or 'America/Lima')
+        return request.env(user=user.id, context=contexto, su=True)
 
     def _dominio_alcance(self, user):
         if user.has_group(GRUPO_TODOS):
@@ -157,6 +164,17 @@ class AdtCrmMobileAPI(http.Controller):
                 'vehiculos': [{'id': v.id, 'nombre': v.name, 'cuota_inicial': v.cuota_inicial,
                                'importe_financiar': v.importe_financiar}
                               for v in env['financing.vehicle'].search([])],
+                'resultados': [{'clave': k, 'nombre': v} for k, v in RESULTADOS],
+                # Los que el vendedor agenda como próxima acción (sin «Revisar», que es del supervisor).
+                'acciones_vendedor': [{'id': t.id, 'nombre': t.name, 'icono': t.icon} for t in env['mail.activity.type'].search(
+                    [('res_model', '=', 'crm.lead'), ('id', '!=', env.ref('adt_crm.actividad_revisar').id)], order='sequence')],
+                'pausa_max_dias': env['crm.lead']._adt_parametros()['pausa_max_dias'],
+                # Reglas de Ajustes › CRM › Reglas comerciales ADT que usa la app.
+                'config': {
+                    'dias_aviso_proteccion': env['crm.lead']._adt_parametros()['dias_aviso_proteccion'],
+                    'max_intentos': env['crm.lead']._adt_parametros()['max_intentos'],
+                    'plazos': env['crm.lead']._adt_parametros()['plazos_simulacion'],
+                },
             })
         return self._ejecutar(kw, hacer)
 
@@ -174,7 +192,8 @@ class AdtCrmMobileAPI(http.Controller):
     @json_safe()
     def lead_list(self, **kw):
         """Filtros: etapa (clave), estado (abierta | ganada | perdida | todas), buscar
-        (nombre, documento o celular), actividad (vencidas | hoy), pagina, por_pagina."""
+        (nombre, documento o celular), actividad (vencidas | hoy), pausa (true: solo las que
+        están en pausa), pagina, por_pagina."""
         def hacer(env, user, datos):
             dominio = self._dominio_alcance(user)
             estado = datos.get('estado') or 'abierta'
@@ -199,6 +218,8 @@ class AdtCrmMobileAPI(http.Controller):
                 dominio.append(('activity_date_deadline', '<', hoy))
             elif datos.get('actividad') == 'hoy':
                 dominio.append(('activity_date_deadline', '=', hoy))
+            if datos.get('pausa'):
+                dominio.append(('adt_pausa_hasta', '>=', hoy))
             pagina = max(int(datos.get('pagina') or 1), 1)
             por_pagina = min(max(int(datos.get('por_pagina') or 20), 1), POR_PAGINA_MAX)
             total = Lead.search_count(dominio)
@@ -221,7 +242,12 @@ class AdtCrmMobileAPI(http.Controller):
     def lead_create(self, **kw):
         """Crea la oportunidad para la asesora. Si ya hay una abierta con el mismo documento
         o celular no crea otra: responde `duplicado: true` con la existente (si es de otra
-        asesora, solo su nombre)."""
+        asesora, solo su nombre). Si la existente está libre (sin vendedor o el suyo ya no trabaja), pasa a
+        quien la registra: `reclamado: true`.
+
+        `ya_contactado: true` (ya conversó con él): entra en «Contactado» con el contacto de
+        hoy registrado. `siguiente: {tipo_id, fecha, resumen}` fija la próxima acción; si
+        no llega se agenda la sugerida para la etapa."""
         def hacer(env, user, datos):
             vals = self._vals(env, datos)
             if not (vals.get('mobile') or vals.get('adt_documento')):
@@ -230,6 +256,9 @@ class AdtCrmMobileAPI(http.Controller):
             existente = Lead._adt_buscar_abierta(documento=vals.get('adt_documento'), celular=vals.get('mobile'))
             if existente:
                 visible = Lead.search_count(self._dominio_alcance(user) + [('id', '=', existente.id)])
+                if existente._adt_libre():
+                    existente.adt_tomar()
+                    return _ok(existente.adt_api_dict(detalle=True), duplicado=True, reclamado=True)
                 if visible:
                     return _ok(existente.adt_api_dict(detalle=True), duplicado=True)
                 return _error('Prospecto ya registrado', 409, duplicado=True,
@@ -237,8 +266,97 @@ class AdtCrmMobileAPI(http.Controller):
                                   existente.user_id.name or _('otra persona')))
             vals.setdefault('adt_canal', 'app')
             vals['user_id'] = user.id
-            lead = Lead.create(vals)
+            siguiente = datos.get('siguiente') or {}
+            if datos.get('ya_contactado'):
+                ahora = fields.Datetime.now()
+                vals.update(stage_id=Lead._adt_etapa('contactado').id, adt_ultimo_contacto=ahora,
+                            adt_ultimo_intento=ahora, adt_ultimo_resultado='avanzo')
+            if siguiente.get('tipo_id'):
+                lead = Lead.with_context(adt_sin_autoprogramar=True).create(vals)
+                fecha = fields.Date.to_date(siguiente.get('fecha')) or fields.Date.context_today(lead)
+                lead._adt_agendar(int(siguiente['tipo_id']), max(fecha, fields.Date.context_today(lead)),
+                                  (siguiente.get('resumen') or '').strip() or False)
+            else:
+                lead = Lead.create(vals)
             return _ok(lead.adt_api_dict(detalle=True), duplicado=False)
+        return self._ejecutar(kw, hacer)
+
+    @http.route(PREFIJO + '/lead/parecidos', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe('visible')
+    def lead_parecidos(self, **kw):
+        """Antes de registrar: ¿alguien parecido ya consultó y quién lo atendió? Busca por
+        `nombre` (al menos nombre y apellido) y `celular` entre todos los vendedores. Solo
+        informa, no bloquea. De los prospectos ajenos el celular va oculto salvo las 3 últimas
+        cifras y `visible` es false (no se pueden abrir)."""
+        def hacer(env, user, datos):
+            Lead = env['crm.lead'].with_context(active_test=False)
+            encontrados = Lead._adt_buscar_parecidos(
+                nombre=datos.get('nombre'), celular=datos.get('celular'), excluir_id=int(datos.get('id') or 0))
+            visibles = set(Lead.search(self._dominio_alcance(user) + [
+                ('id', 'in', [lead.id for lead, _coincide in encontrados])]).ids)
+            data = []
+            for lead, coincide in encontrados:
+                visible = lead.id in visibles
+                celular = lead.adt_celular or ''
+                contacto = lead.adt_ultimo_contacto or lead.create_date
+                data.append({
+                    'id': lead.id,
+                    'nombre': lead.contact_name or lead.partner_id.name or False,
+                    'celular': celular if visible or not celular else '•••%s' % celular[-3:],
+                    'coincide': coincide,
+                    'asesora': {'id': lead.user_id.id, 'nombre': lead.user_id.name} if lead.user_id else None,
+                    'etapa': lead.stage_id.name,
+                    'estado': 'ganada' if lead.stage_id.is_won else ('abierta' if lead.active else 'perdida'),
+                    'fecha': fields.Datetime.to_string(contacto),
+                    'visible': visible,
+                })
+            return _ok(data)
+        return self._ejecutar(kw, hacer)
+
+    @http.route(PREFIJO + '/lead/disponibles', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
+    def lead_disponibles(self, **kw):
+        """Prospectos libres que cualquier vendedor puede tomar: sin vendedor o de uno que ya no
+        trabaja. Params: buscar (nombre), pagina, por_pagina. El celular va oculto salvo las 3
+        últimas cifras hasta que lo toma."""
+        def hacer(env, user, datos):
+            Lead = env['crm.lead']
+            dominio = Lead._adt_dominio_disponibles()
+            for palabra in str(datos.get('buscar') or '').split():
+                dominio += ['|', ('contact_name', 'ilike', palabra), ('partner_id.name', 'ilike', palabra)]
+            pagina = max(int(datos.get('pagina') or 1), 1)
+            por_pagina = min(max(int(datos.get('por_pagina') or 20), 1), POR_PAGINA_MAX)
+            leads = Lead.search(dominio, limit=por_pagina, offset=(pagina - 1) * por_pagina,
+                                order='adt_fecha_asignacion desc, id desc')
+            return _ok([{
+                'id': lead.id,
+                'nombre': lead.contact_name or lead.partner_id.name or False,
+                'celular': '•••%s' % lead.adt_celular[-3:] if lead.adt_celular else False,
+                'vehiculo': lead.adt_vehiculo_id.name,
+                'canal': lead.adt_canal,
+                'etapa': {'id': lead.stage_id.id, 'clave': lead.stage_id.adt_clave, 'nombre': lead.stage_id.name},
+                'vendedor_anterior': (lead.user_id or lead.adt_vendedor_anterior_id).name,
+                'ultimo_contacto': fields.Datetime.to_string(lead.adt_ultimo_contacto)
+                if lead.adt_ultimo_contacto else None,
+                'registrado': fields.Datetime.to_string(lead.create_date),
+            } for lead in leads], meta={'pagina': pagina, 'por_pagina': por_pagina,
+                                        'total': Lead.search_count(dominio)})
+        return self._ejecutar(kw, hacer)
+
+    @http.route(PREFIJO + '/lead/tomar', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
+    def lead_tomar(self, **kw):
+        """El vendedor toma un prospecto libre (id). 409 si otro lo tomó antes."""
+        def hacer(env, user, datos):
+            lead = env['crm.lead'].with_context(active_test=False).search(
+                [('type', '=', 'opportunity'), ('id', '=', int(datos.get('id') or 0))], limit=1)
+            if not lead:
+                return _error('Oportunidad no encontrada', 404)
+            if not lead._adt_libre() and lead.user_id != user:
+                return _error('Prospecto ya asignado', 409,
+                              message=_('Este prospecto ya lo atiende %s.') % lead.user_id.name)
+            lead.adt_tomar()
+            return _ok(lead.adt_api_dict(detalle=True))
         return self._ejecutar(kw, hacer)
 
     @http.route(PREFIJO + '/lead/update', type='json', auth='none', methods=['POST'], csrf=False)
@@ -310,7 +428,7 @@ class AdtCrmMobileAPI(http.Controller):
             texto = (datos.get('texto') or '').strip()
             if not texto:
                 return _error(_('Escribe la nota.'), 422)
-            lead.message_post(body=texto, message_type='comment', subtype_xmlid='mail.mt_note')
+            lead.message_post(body=plaintext2html(texto), message_type='comment', subtype_xmlid='mail.mt_note')
             return _ok(lead.adt_api_dict(detalle=True))
         return self._ejecutar(kw, hacer)
 
@@ -350,7 +468,145 @@ class AdtCrmMobileAPI(http.Controller):
             if err:
                 return err
             actividad.action_feedback(feedback=datos.get('comentario') or False)
+            lead._adt_asegurar_proxima_accion()
             return _ok(lead.adt_api_dict(detalle=True))
+        return self._ejecutar(kw, hacer)
+
+    @http.route(PREFIJO + '/activity/reschedule', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
+    def activity_reschedule(self, **kw):
+        """Cambia la fecha de una actividad pendiente del prospecto: activity_id*, fecha*."""
+        def hacer(env, user, datos):
+            actividad = env['mail.activity'].browse(int(datos.get('activity_id') or 0)).exists()
+            if not actividad or actividad.res_model != 'crm.lead':
+                return _error('Actividad no encontrada', 404)
+            lead, err = self._lead(env, user, actividad.res_id)
+            if err:
+                return err
+            fecha = fields.Date.to_date(datos.get('fecha'))
+            if not fecha or fecha < fields.Date.context_today(lead):
+                return _error(_('La próxima acción no puede ser en una fecha pasada.'), 422)
+            actividad.date_deadline = fecha
+            return _ok(lead.adt_api_dict(detalle=True))
+        return self._ejecutar(kw, hacer)
+
+    @http.route(PREFIJO + '/lead/resultado', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
+    def lead_resultado(self, **kw):
+        """Registra qué pasó en el contacto y deja lo que sigue.
+
+        id*, resultado* (avanzo | pidio_tiempo | no_contesto | no_interesa), comentario,
+        actividad_id (la que se cierra; por defecto la más próxima), y según el resultado:
+        avanzo → siguiente {tipo_id, fecha, resumen} (si falta, la sugerida), etapa
+        (contactado | simulado | evaluacion, solo hacia adelante); pidio_tiempo →
+        pausa_hasta (YYYY-MM-DD); no_interesa → motivo_id.
+        """
+        def hacer(env, user, datos):
+            lead, err = self._lead(env, user, datos.get('id'), incluir_cerradas=False)
+            if err:
+                return err
+            lead.adt_registrar_resultado(
+                datos.get('resultado'), comentario=datos.get('comentario'),
+                siguiente=datos.get('siguiente') or None, pausa_hasta=datos.get('pausa_hasta'),
+                motivo_id=datos.get('motivo_id'), etapa=datos.get('etapa'),
+                actividad_id=datos.get('actividad_id'))
+            lead = env['crm.lead'].with_context(active_test=False).browse(lead.id)
+            return _ok(lead.adt_api_dict(detalle=True))
+        return self._ejecutar(kw, hacer)
+
+    # ------------------------------------------------------------------ agenda del vendedor
+    @http.route(PREFIJO + '/agenda', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
+    def agenda(self, **kw):
+        """Lo que el vendedor tiene que hacer: sus oportunidades abiertas ordenadas por su
+        próxima acción. Secciones: vencidas, hoy, sin_accion (no tienen próxima acción) y
+        proximas (siguientes 7 días). conteos: vencidas, hoy, nuevos (sin ningún intento),
+        sin_accion, proximas, en_pausa, abiertas y disponibles (libres, los puede tomar)."""
+        def hacer(env, user, datos):
+            Lead = env['crm.lead']
+            hoy = fields.Date.context_today(Lead)
+            leads = Lead.search([('type', '=', 'opportunity'), ('user_id', '=', user.id),
+                                 ('stage_id.is_won', '=', False)])
+            secciones = {'vencidas': [], 'hoy': [], 'sin_accion': [], 'proximas': []}
+            en_pausa = nuevos = 0
+            for lead in leads:
+                pausada = lead.adt_pausa_hasta and lead.adt_pausa_hasta >= hoy
+                if lead.stage_id.adt_clave == 'nuevo' and not lead.adt_ultimo_intento:
+                    nuevos += 1
+                fechas = [a.date_deadline for a in lead.activity_ids if a.user_id == user] \
+                    or [a.date_deadline for a in lead.activity_ids]
+                fecha = min(fechas) if fechas else None
+                if pausada and (not fecha or fecha > hoy):
+                    en_pausa += 1
+                    continue
+                if not fecha:
+                    clave = 'sin_accion'
+                elif fecha < hoy:
+                    clave = 'vencidas'
+                elif fecha == hoy:
+                    clave = 'hoy'
+                elif fecha <= hoy + timedelta(days=7):
+                    clave = 'proximas'
+                else:
+                    continue
+                secciones[clave].append((fecha or date.min, lead))
+            salida = {}
+            for clave, filas in secciones.items():
+                filas.sort(key=lambda f: (f[0], f[1].id))
+                salida[clave] = [lead.adt_api_dict() for _f, lead in filas]
+            conteos = {clave: len(filas) for clave, filas in secciones.items()}
+            conteos.update(nuevos=nuevos, en_pausa=en_pausa, abiertas=len(leads),
+                           disponibles=Lead.search_count(Lead._adt_dominio_disponibles()))
+            return _ok(dict(salida, conteos=conteos, fecha=fields.Date.to_string(hoy)))
+        return self._ejecutar(kw, hacer)
+
+    # ------------------------------------------------------------------ link y ventas
+    @http.route(PREFIJO + '/mi_link', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
+    def mi_link(self, **kw):
+        """Link personal del vendedor para su Facebook y WhatsApp."""
+        def hacer(env, user, datos):
+            vendedor = env['res.users'].browse(user.id)
+            url = vendedor.adt_crm_link()
+            mensaje = env['res.users']._adt_crm_mensaje_link()
+            return _ok({'codigo': vendedor.adt_codigo_vendedor, 'url': url,
+                        'mensaje': '%s %s' % (mensaje, url)})
+        return self._ejecutar(kw, hacer)
+
+    @http.route(PREFIJO + '/mis_ventas', type='json', auth='none', methods=['POST'], csrf=False)
+    @json_safe()
+    def mis_ventas(self, **kw):
+        """Ventas ganadas del vendedor en un mes (mes: YYYY-MM, por defecto el actual) con el
+        estado de su comisión."""
+        def hacer(env, user, datos):
+            hoy = fields.Date.context_today(env['crm.lead'])
+            try:
+                anio, mes = (int(x) for x in str(datos.get('mes') or hoy.strftime('%Y-%m')).split('-')[:2])
+                inicio = date(anio, mes, 1)
+            except (TypeError, ValueError):
+                return _error(_('Mes no válido (YYYY-MM).'), 400)
+            fin = date(anio + (mes == 12), mes % 12 + 1, 1)
+            leads = env['crm.lead'].search([
+                ('type', '=', 'opportunity'), ('stage_id.is_won', '=', True),
+                ('adt_comision_user_id', '=', user.id),
+                ('date_closed', '>=', fields.Datetime.to_string(inicio)),
+                ('date_closed', '<', fields.Datetime.to_string(fin)),
+            ], order='date_closed desc')
+            estados = dict(ESTADOS_COMISION)
+            ventas = [{
+                'id': l.id,
+                'contacto': l.contact_name or l.partner_id.name or l.name,
+                'vehiculo': l.adt_vehiculo_id.name or None,
+                'fecha': fields.Datetime.to_string(l.date_closed),
+                'canal': l.adt_canal,
+                'comisionable': l.adt_comisionable,
+                'estado': l.adt_comision_estado,
+                'estado_nombre': estados.get(l.adt_comision_estado),
+                'nota': l.adt_comision_nota or None,
+            } for l in leads]
+            conteos = {clave: len([v for v in ventas if v['estado'] == clave]) for clave in estados}
+            conteos['total'] = len(ventas)
+            return _ok({'mes': inicio.strftime('%Y-%m'), 'ventas': ventas, 'conteos': conteos})
         return self._ejecutar(kw, hacer)
 
     # ------------------------------------------------------------------ financiamiento

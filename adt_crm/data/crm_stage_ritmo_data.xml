@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ritmo inicial de seguimiento por etapa. Solo al instalar (noupdate): después se cambia en
+     CRM › Configuración › Ritmo de seguimiento por etapa. Las bases existentes lo reciben en la
+     migración 15.0.1.3.0. -->
+<odoo noupdate="1">
+    <function model="crm.stage" name="_adt_cargar_ritmo_por_defecto"/>
+    <function model="crm.stage" name="_adt_cargar_tiempo_maximo"/>
+    <!-- Al instalar: la agenda y el recordatorio salen en su próxima hora, no al instante. -->
+    <function model="res.config.settings" name="_adt_crm_programar_avisos"/>
+</odoo>

@@ -8,7 +8,54 @@
             <field name="is_won" position="after">
                 <field name="adt_clave"/>
             </field>
+            <xpath expr="//sheet" position="inside">
+                <group string="Próxima acción automática (seguimiento del vendedor)" name="adt_seguimiento">
+                    <field name="adt_seguimiento_tipo_id" options="{'no_create': True}"/>
+                    <field name="adt_seguimiento_dias" attrs="{'invisible': [('adt_seguimiento_tipo_id', '=', False)]}"/>
+                    <field name="adt_seguimiento_resumen" attrs="{'invisible': [('adt_seguimiento_tipo_id', '=', False)]}"
+                           placeholder="Ej.: ¿Qué le pareció la simulación?"/>
+                </group>
+            </xpath>
         </field>
+    </record>
+
+    <!-- Ritmo de seguimiento: una fila por etapa ADT, editable en la misma lista. -->
+    <record id="crm_stage_tree_adt_ritmo" model="ir.ui.view">
+        <field name="name">crm.stage.tree.adt.ritmo</field>
+        <field name="model">crm.stage</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <tree string="Ritmo de seguimiento por etapa" editable="bottom" create="false" delete="false">
+                <field name="sequence" widget="handle"/>
+                <field name="name" readonly="1" string="Etapa"/>
+                <field name="adt_dias_maximo" string="Tiempo máximo (días)"/>
+                <field name="adt_seguimiento_tipo_id" string="Acción que se agenda" options="{'no_create': True}"/>
+                <field name="adt_seguimiento_dias" string="A los días (0 = hoy)"
+                       attrs="{'readonly': [('adt_seguimiento_tipo_id', '=', False)]}"/>
+                <field name="adt_seguimiento_resumen" string="Texto que ve el vendedor"
+                       attrs="{'readonly': [('adt_seguimiento_tipo_id', '=', False)]}"/>
+            </tree>
+        </field>
+    </record>
+    <record id="action_adt_crm_ritmo_etapas" model="ir.actions.act_window">
+        <field name="name">Ritmo de seguimiento por etapa</field>
+        <field name="res_model">crm.stage</field>
+        <field name="view_mode">tree</field>
+        <field name="view_id" ref="crm_stage_tree_adt_ritmo"/>
+        <field name="domain">[('adt_clave', '!=', False)]</field>
+        <field name="help" type="html">
+            <p>Lo que se agenda solo al vendedor cuando un prospecto entra a cada etapa sin una acción
+               pendiente. Deja la acción vacía para no agendar nada en esa etapa.</p>
+        </field>
+    </record>
+
+    <!-- Ajustes del CRM, donde están las reglas comerciales ADT. -->
+    <record id="action_adt_crm_reglas" model="ir.actions.act_window">
+        <field name="name">Reglas comerciales ADT</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="target">inline</field>
+        <field name="context">{'module': 'crm', 'bin_size': False}</field>
     </record>
     <record id="crm_stage_tree_adt" model="ir.ui.view">
         <field name="name">crm.stage.tree.adt</field>

@@ -50,7 +50,8 @@ DNI/RUC o teléfono del cliente) y ver de un vistazo su estado en cada módulo:
 * CRM comercial (adt_crm): tablero de oportunidades por etapa (Nuevo → Contactado → Simulado →
   Evaluación → Expediente → Aprobado) con arrastrar y soltar o en lista, indicadores del embudo,
   filtros (sin contactar, estancadas, actividades vencidas), y ficha con datos del prospecto,
-  simulaciones, Sentinel, expediente y cuenta, actividades y bitácora
+  simulaciones, Sentinel, expediente y cuenta, actividades y bitácora; Equipo (ventas, comisiones y
+  cartera por asesora, reasignar) y Ajustes (ritmo por etapa, motivos de pérdida y reglas)
 
 Cada módulo es opcional: si no está instalado, su sección no se muestra.
 La ficha del vehículo se abre a pantalla completa con un menú por áreas

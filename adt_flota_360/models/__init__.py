@@ -20,3 +20,5 @@ from . import planilla
 from . import flota_360_expedientes
 from . import flota_360_transferencias
 from . import flota_360_crm
+from . import flota_360_crm_historia
+from . import flota_360_crm_equipo

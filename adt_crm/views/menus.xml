@@ -18,6 +18,11 @@
               action="action_adt_crm_asesoras" sequence="3"
               groups="sales_team.group_sale_salesman_all_leads"/>
 
+    <menuitem id="menu_adt_crm_reglas" name="Reglas comerciales ADT" parent="crm.crm_menu_config"
+              action="action_adt_crm_reglas" sequence="0" groups="base.group_system"/>
+    <menuitem id="menu_adt_crm_ritmo" name="Ritmo de seguimiento por etapa" parent="crm.crm_menu_config"
+              action="action_adt_crm_ritmo_etapas" sequence="1" groups="base.group_system"/>
+
     <menuitem id="menu_adt_crm_webhook_log" name="Eventos recibidos" parent="crm.crm_menu_config"
               action="action_adt_crm_webhook_log" sequence="90" groups="sales_team.group_sale_manager"/>
 </odoo>

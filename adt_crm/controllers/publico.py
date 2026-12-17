@@ -4,6 +4,7 @@ import json
 import logging
 import re
 from datetime import timedelta
+from urllib.parse import quote, urlparse
 
 from odoo import fields, http
 from odoo.http import Response, request
@@ -28,6 +29,9 @@ class AdtCrmPublico(http.Controller):
         """Cabeceras CORS si el Origin está en la lista permitida. None si no está permitido."""
         origen = request.httprequest.headers.get('Origin')
         if not origen:
+            return []
+        if urlparse(origen).netloc == request.httprequest.host:
+            # Misma página de Odoo (link del vendedor): no hace falta CORS.
             return []
         permitidos = request.env['ir.config_parameter'].sudo().get_param('adt_crm.web_origenes') or ''
         permitidos = [o.strip().rstrip('/') for o in permitidos.split(',') if o.strip()]
@@ -73,6 +77,11 @@ class AdtCrmPublico(http.Controller):
             errores['nombre'] = 'Ingresa tu nombre.'
         if not celular or not re.fullmatch(r'9\d{8}', celular):
             errores['celular'] = 'El celular debe tener 9 dígitos y empezar con 9.'
+        # Ley 29733: la página del link del vendedor pide aceptar el uso de los datos. El formulario de
+        # la web de la empresa puede enviarlo también; si no lo envía, no se exige (compatibilidad).
+        acepta = str(datos.get('acepta_datos') or '').lower() in ('1', 'true', 'on', 'si', 'sí')
+        if _texto(datos.get('v')) and not acepta:
+            errores['acepta_datos'] = 'Para continuar, acepta que te contactemos con tus datos.'
         if errores:
             return _json({'ok': False, 'errores': errores}, 400, cabeceras)
 
@@ -92,6 +101,9 @@ class AdtCrmPublico(http.Controller):
                 vehiculo_id = env['financing.vehicle'].browse(int(datos['vehiculo_id'])).exists().id
             except (TypeError, ValueError):
                 vehiculo_id = False
+        # Link personal del vendedor (/quiero-mi-moto/CÓDIGO): el prospecto queda a su nombre.
+        vendedor = env['res.users'].adt_crm_por_codigo(_texto(datos.get('v')))
+        canal = 'link' if _texto(datos.get('v')) else 'web'
         lead, creada = env['crm.lead'].adt_registrar_entrante({
             'nombre': nombre[:120],
             'celular': celular,
@@ -101,8 +113,34 @@ class AdtCrmPublico(http.Controller):
             'mensaje': (_texto(datos.get('mensaje')) or '')[:MAX_TEXTO],
             'utm_campaign': _texto(datos.get('utm_campaign')),
             'utm_medium': _texto(datos.get('utm_medium')),
-        }, 'web', ip=ip)
+            'user_id': vendedor.id or False,
+        }, canal, ip=ip)
+        if acepta:
+            lead.sudo().write({'adt_acepta_datos': True, 'adt_acepta_datos_fecha': fields.Datetime.now()})
         return _json({'ok': True, 'nuevo': creada}, 200, cabeceras)
+
+    # ------------------------------------------------------------------ link del vendedor
+    @http.route('/quiero-mi-moto/<string:codigo>', type='http', auth='public', methods=['GET'],
+                csrf=False, sitemap=False)
+    def pagina_vendedor(self, codigo, **kw):
+        """Página que el vendedor comparte en su Facebook o WhatsApp. Con un código que no
+        existe se muestra igual (sin vendedor): el prospecto entra al reparto."""
+        env = request.env(su=True)
+        vendedor = env['res.users'].adt_crm_por_codigo(codigo)
+        celular = _telefono(vendedor.partner_id.mobile or vendedor.partner_id.phone) if vendedor else False
+        whatsapp = False
+        if celular and re.fullmatch(r'9\d{8}', celular):
+            texto = 'Hola %s, acabo de dejar mis datos para financiar una mototaxi.' % vendedor.name.split()[0]
+            whatsapp = 'https://wa.me/51%s?text=%s' % (celular, quote(texto))
+        valores = {
+            'codigo': vendedor.adt_codigo_vendedor if vendedor else (codigo or '')[:20],
+            'nombre_vendedor': vendedor.name if vendedor else False,
+            'whatsapp_vendedor': whatsapp,
+            'vehiculos': env['financing.vehicle'].search([], order='name'),
+            'base_url': env['ir.config_parameter'].get_param('web.base.url', '').rstrip('/'),
+            'url_privacidad': env['ir.config_parameter'].get_param('adt_crm.url_privacidad') or False,
+        }
+        return request.render('adt_crm.pagina_vendedor', valores, headers={'Cache-Control': 'no-store'})
 
     # ------------------------------------------------------------------ webhook de Meta
     @http.route('/adt_crm/webhook/meta', type='http', auth='public', methods=['GET', 'POST'],

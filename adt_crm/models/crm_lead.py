@@ -8,8 +8,13 @@ Una oportunidad = una moto. Avanza a mano en las primeras etapas (Kanban) y sola
 Regla de las automatizaciones: **solo avanzan**. Nunca regresan una oportunidad que la
 asesora movió más adelante, y nunca tocan una oportunidad ganada o perdida.
 """
+import difflib
 import logging
+import re
+import unicodedata
 from datetime import timedelta
+
+from markupsafe import escape
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
@@ -28,6 +33,7 @@ CANALES = [
     ('web', 'Página web'),
     ('app', 'App de asesoras'),
     ('recompra', 'Recompra'),
+    ('link', 'Link del vendedor'),
 ]
 # Fuente UTM de cada canal: así los reportes nativos de Odoo (por "Fuente") también sirven.
 FUENTE_CANAL = {clave: 'adt_crm.utm_source_%s' % clave for clave, _label in CANALES}
@@ -36,6 +42,25 @@ TIPOS_OPORTUNIDAD = [('nueva', 'Cliente nuevo'), ('recompra', 'Recompra')]
 PERFILES = [('mototaxista', 'Mototaxista'), ('otro', 'Otro')]
 
 ESTADOS_CUENTA_ACTIVOS = ('aprobado', 'en_curso')
+
+
+# Partes de apellidos compuestos que no identifican a nadie («De la Cruz»).
+PALABRAS_VACIAS = {'de', 'del', 'la', 'las', 'los', 'el', 'y'}
+# Parecido mínimo entre dos palabras: tolera errores de escritura («Gonzales» / «González»).
+PARECIDO_PALABRA = 0.8
+# Parte de las palabras del nombre más corto que debe coincidir (3 de 4, 2 de 2…).
+PARECIDO_NOMBRE = 0.75
+
+
+def _palabras_nombre(nombre):
+    """Palabras del nombre en minúsculas y sin tildes, para comparar personas."""
+    texto = unicodedata.normalize('NFKD', nombre or '').encode('ascii', 'ignore').decode('ascii').lower()
+    return {p for p in re.findall(r'[a-z]+', texto) if len(p) > 1 and p not in PALABRAS_VACIAS}
+
+
+def _palabra_parecida(a, b):
+    return a == b or (abs(len(a) - len(b)) <= 2 and
+                      difflib.SequenceMatcher(None, a, b).ratio() >= PARECIDO_PALABRA)
 
 
 class CrmLead(models.Model):
@@ -269,6 +294,88 @@ class CrmLead(models.Model):
         return Lead.browse()
 
     @api.model
+    def _adt_buscar_sin_identificar(self, partner, asesora):
+        """Oportunidad abierta de la asesora registrada sin documento ni cliente, con el
+        celular de `partner`. Una con otro documento es otra persona, y una de otra asesora
+        no se toca aunque comparta el celular."""
+        celulares = {c for c in (_telefono(partner.mobile), _telefono(partner.phone))
+                     if c and len(re.sub(r'\D', '', c)) >= 9}
+        if not celulares or not asesora:
+            return self.sudo().browse()
+        del_cliente = _palabras_nombre(partner.name)
+        return self.sudo().search([
+            ('type', '=', 'opportunity'), ('stage_id.is_won', '=', False), ('user_id', '=', asesora.id),
+            ('partner_id', '=', False), ('adt_documento', 'in', (False, '')),
+            ('adt_celular', 'in', list(celulares)),
+        ], order='create_date desc, id desc').filtered(
+            # Familiares que comparten el número: sin ninguna palabra parecida es otra persona.
+            lambda l: not l.contact_name or any(
+                _palabra_parecida(a, b) for a in _palabras_nombre(l.contact_name) for b in del_cliente))[:1]
+
+    def _adt_identificar(self, partner):
+        """El prospecto ya dio su documento: toma el cliente, el documento y los nombres
+        correctos, que mandan sobre los que se anotaron al registrarlo (también en el título).
+        El nombre con que se registró queda en el historial."""
+        self.ensure_one()
+        anterior = self.contact_name
+        vals = {'partner_id': partner.id, 'adt_documento': partner.document_number, 'contact_name': partner.name}
+        if partner.nombre_completo:
+            # contact_name se arma con las partes (ver _adt_preparar_vals).
+            vals.update(adt_nombres=partner.nombre_completo, adt_apellido_paterno=partner.apellido_paterno,
+                        adt_apellido_materno=partner.apellido_materno)
+        self.write(vals)
+        if anterior and anterior != self.contact_name:
+            if (self.name or '').startswith('%s — ' % anterior):  # título automático; uno escrito a mano se respeta
+                self.name = self.contact_name + self.name[len(anterior):]
+            self.message_post(body=_('Identificado como %s (%s). Se había registrado como «%s».') % (
+                escape(self.contact_name or ''), escape(partner.document_number or ''), escape(anterior)),
+                message_type='notification', subtype_xmlid='mail.mt_note')
+
+    @api.model
+    def _adt_buscar_parecidos(self, nombre=None, celular=None, excluir_id=None, limite=5):
+        """Oportunidades (abiertas, ganadas o perdidas, de cualquier vendedor) que podrían ser
+        la misma persona: mismo celular, o un nombre parecido con al menos dos palabras en
+        común. Devuelve [(oportunidad, coincide)], con coincide = 'celular' | 'nombre' | 'ambos';
+        primero las del mismo celular, luego las de nombre más parecido y las más recientes."""
+        Lead = self.sudo().with_context(active_test=False)
+        celular = _telefono(celular)
+        por_celular = set()
+        if celular and len(re.sub(r'\D', '', celular)) >= 9:
+            por_celular = set(Lead.search([('type', '=', 'opportunity'), ('adt_celular', '=', celular)]).ids)
+
+        puntajes = {}
+        buscadas = _palabras_nombre(nombre)
+        if len(buscadas) >= 2:
+            Lead.flush(['type', 'contact_name', 'partner_id'])
+            self.env['res.partner'].flush(['name'])
+            self.env.cr.execute("""
+                SELECT l.id, COALESCE(NULLIF(l.contact_name, ''), p.name)
+                  FROM crm_lead l LEFT JOIN res_partner p ON p.id = l.partner_id
+                 WHERE l.type = 'opportunity'
+                   AND COALESCE(NULLIF(l.contact_name, ''), p.name) IS NOT NULL""")
+            nombres = {lead_id: _palabras_nombre(n) for lead_id, n in self.env.cr.fetchall()}
+            # Se compara contra cada palabra distinta una sola vez: los nombres se repiten mucho.
+            vocabulario = set().union(*nombres.values()) if nombres else set()
+            parecidas = {
+                b: {v for v in vocabulario if v == b or (
+                    abs(len(v) - len(b)) <= 2 and
+                    difflib.SequenceMatcher(None, b, v).ratio() >= PARECIDO_PALABRA)}
+                for b in buscadas}
+            for lead_id, palabras in nombres.items():
+                if len(palabras) < 2:
+                    continue
+                comunes = min(sum(1 for b in buscadas if parecidas[b] & palabras),
+                              sum(1 for p in palabras if any(p in parecidas[b] for b in buscadas)))
+                puntaje = comunes / min(len(buscadas), len(palabras))
+                if comunes >= 2 and puntaje >= PARECIDO_NOMBRE:
+                    puntajes[lead_id] = (puntaje, comunes)
+
+        ids = (por_celular | set(puntajes)) - {excluir_id}
+        orden = sorted(ids, key=lambda i: (i in por_celular, puntajes.get(i, (0, 0)), i), reverse=True)
+        return [(Lead.browse(i), ('ambos' if i in puntajes else 'celular') if i in por_celular else 'nombre')
+                for i in orden[:limite]]
+
+    @api.model
     def _adt_etapa(self, clave):
         return self.env['crm.stage'].sudo().search([('adt_clave', '=', clave)], limit=1)
 
@@ -365,7 +472,8 @@ class CrmLead(models.Model):
     def _adt_programar(self, xmlid_tipo, usuario, resumen, nota=None):
         """Programa una actividad para hoy, si no hay ya una del mismo tipo pendiente."""
         tipo = self.env.ref(xmlid_tipo)
-        for lead in self.sudo():
+        # mail_activity_quick_update: sin correo de "te asignaron una actividad" por cada alerta.
+        for lead in self.sudo().with_context(mail_activity_quick_update=True):
             if lead.activity_ids.filtered(lambda a: a.activity_type_id == tipo):
                 continue
             lead.activity_schedule(xmlid_tipo, date_deadline=fields.Date.context_today(lead),
@@ -409,7 +517,7 @@ class CrmLead(models.Model):
             if responsable:
                 lead._adt_programar('adt_crm.actividad_revisar', responsable, _('Oportunidad sin movimiento'),
                                     _('Más de %d días en «%s» y sin próxima acción.') % (
-                                        params['dias_estancado'], lead.stage_id.name))
+                                        lead.stage_id._adt_tiempo_maximo(), lead.stage_id.name))
 
     # ================================================================== botones
     def action_adt_simular(self):
@@ -527,6 +635,10 @@ class CrmLead(models.Model):
             'actualizado': fields.Datetime.to_string(self.write_date),
         }
         if detalle:
+            mensajes = self.message_ids.filtered(lambda m: m.message_type in ('comment', 'notification'))
+            recientes = mensajes[:30]
+            # Los cambios de vendedor van siempre, aunque sean más antiguos.
+            cambio_vendedor = self.env.ref('adt_crm.mt_cambio_vendedor', raise_if_not_found=False)
             datos.update({
                 'nombres': self.adt_nombres,
                 'apellido_paterno': self.adt_apellido_paterno,
@@ -556,13 +668,19 @@ class CrmLead(models.Model):
                     'id': a.id, 'tipo': a.activity_type_id.name, 'resumen': a.summary,
                     'fecha': fields.Date.to_string(a.date_deadline), 'nota': a.note,
                     'estado': a.state, 'responsable': a.user_id.name,
+                    'del_vendedor': a.user_id == self.user_id,
+                    # Quién se la encargó (None si la agendó el vendedor o el sistema).
+                    'encargada_por': a.create_uid.name
+                    if not a.automated and a.create_uid != a.user_id else None,
                 } for a in self.activity_ids.sorted('date_deadline')],
                 'historial': [{
                     'fecha': fields.Datetime.to_string(m.date), 'autor': m.author_id.name,
+                    'tipo': 'vendedor' if m.subtype_id == cambio_vendedor
+                    else ('nota' if m.message_type == 'comment' else 'sistema'),
                     'texto': m.body, 'cambios': [
                         {'campo': t.field_desc, 'antes': t.old_value_char, 'despues': t.new_value_char}
                         for t in m.tracking_value_ids],
-                } for m in self.message_ids.filtered(lambda m: m.message_type in ('comment', 'notification'))[:30]],
+                } for m in mensajes if m in recientes or m.subtype_id == cambio_vendedor],
             })
         return datos
 

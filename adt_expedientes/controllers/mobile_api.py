@@ -873,6 +873,10 @@ class AdtExpedientesMobileAPI(http.Controller):
             return error
 
         Exp = request.env['adt.expediente'].sudo()
+        # Prospecto del CRM desde el que se abrió (opcional); lo enlaza adt_crm si está instalado.
+        prospecto = str(payload.get('prospecto_id') or '')
+        if prospecto.isdigit():
+            Exp = Exp.with_context(adt_crm_prospecto_id=int(prospecto))
         error = self._check_fotos_identidad(Exp.new({'cliente_id': vals['cliente_id']}), vals)
         if error:
             return error

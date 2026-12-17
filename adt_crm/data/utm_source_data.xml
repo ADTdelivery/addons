@@ -9,4 +9,5 @@
     <record id="utm_source_web" model="utm.source"><field name="name">ADT · Página web</field></record>
     <record id="utm_source_app" model="utm.source"><field name="name">ADT · App de asesoras</field></record>
     <record id="utm_source_recompra" model="utm.source"><field name="name">ADT · Recompra</field></record>
+    <record id="utm_source_link" model="utm.source"><field name="name">ADT · Link del vendedor</field></record>
 </odoo>

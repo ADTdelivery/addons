@@ -725,8 +725,12 @@ class AdtExpediente(models.Model):
                 'expediente_id': self.id,
                 'action': action_type,
                 'timestamp': fields.Datetime.now().isoformat(),
-                'cliente_id': self.cliente_id.id if self.cliente_id else None,
+                'cliente_id': self.cliente_id.id if self.cliente_id else '',
                 'cliente_name': self.cliente_id.name if self.cliente_id else '',
+                # La app (host composeApp) abre la app de ventas en el expediente con este enlace.
+                'type': action_type,
+                'deep_link': 'adt://ventas/expediente/%d' % self.id,
+                'android_channel_id': 'adt_ventas_expedientes',
             }
 
             # Enviar notificación al asesor/vendedor
@@ -778,8 +782,8 @@ class AdtExpediente(models.Model):
         # Enviar notificación Firebase
         cliente_nombre = self.cliente_id.name or 'Cliente'
         self._send_firebase_notification(
-            title='Expediente incompleto - Documentación',
-            body=f'Hola {cliente_nombre}, tu expediente está incompleto. Por favor revisa los datos enviados.',
+            title=f'Expediente de {cliente_nombre}: falta documentación',
+            body='Está incompleto. Revisa los datos y documentos enviados.',
             action_type='incompleto_expediente_documentacion'
         )
 
@@ -788,8 +792,8 @@ class AdtExpediente(models.Model):
         # Enviar notificación Firebase
         cliente_nombre = self.cliente_id.name or 'Cliente'
         self._send_firebase_notification(
-            title='Expediente incompleto - Fase Final',
-            body=f'Hola {cliente_nombre}, tu expediente está incompleto en la fase final. Por favor revisa la documentación.',
+            title=f'Expediente de {cliente_nombre}: falta la fase final',
+            body='Está incompleto en la fase final. Revisa la documentación.',
             action_type='incompleto_fase_final'
         )
 
@@ -798,8 +802,8 @@ class AdtExpediente(models.Model):
         # Enviar notificación Firebase
         cliente_nombre = self.cliente_id.name or 'Cliente'
         self._send_firebase_notification(
-            title='Expediente aprobado',
-            body=f'¡Felicitaciones {cliente_nombre}! Tu expediente ha sido aprobado con éxito.',
+            title=f'Expediente de {cliente_nombre} aprobado',
+            body='Fue aprobado. Avísale a tu cliente.',
             action_type='completo'
         )
 
@@ -808,8 +812,8 @@ class AdtExpediente(models.Model):
         # Enviar notificación Firebase
         cliente_nombre = self.cliente_id.name or 'Cliente'
         self._send_firebase_notification(
-            title='Expediente aprobado sin desembolso',
-            body=f'Hola {cliente_nombre}, tu expediente ha sido aprobado sin desembolso.',
+            title=f'Expediente de {cliente_nombre} aprobado sin desembolso',
+            body='Fue aprobado, pero aún no tiene desembolso.',
             action_type='aprobado_sin_desembolso'
         )
 

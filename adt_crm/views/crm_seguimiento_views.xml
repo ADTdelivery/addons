@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ============================================================ ficha: seguimiento y comisión -->
+    <record id="crm_lead_view_form_adt_seguimiento" model="ir.ui.view">
+        <field name="name">crm.lead.form.adt.seguimiento</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="adt_crm.crm_lead_view_form_adt"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('oe_title')]" position="before">
+                <div class="alert alert-info mb-2" role="status"
+                     attrs="{'invisible': [('adt_pausa_hasta', '=', False)]}">
+                    <i class="fa fa-pause" title="En pausa"/> El prospecto pidió tiempo: en pausa hasta
+                    <field name="adt_pausa_hasta" class="oe_inline" readonly="1"/>.
+                </div>
+            </xpath>
+            <xpath expr="//page[@name='adt_prospecto']" position="after">
+                <page string="Seguimiento" name="adt_seguimiento" attrs="{'invisible': [('type', '=', 'lead')]}">
+                    <group>
+                        <group string="Contacto">
+                            <field name="adt_ultimo_contacto"/>
+                            <field name="adt_ultimo_intento"/>
+                            <field name="adt_ultimo_resultado"/>
+                            <field name="adt_intentos_sin_respuesta"/>
+                            <field name="adt_pausa_hasta"/>
+                            <field name="adt_acepta_datos"/>
+                            <field name="adt_acepta_datos_fecha" attrs="{'invisible': [('adt_acepta_datos', '=', False)]}"/>
+                        </group>
+                        <group string="Dueño del prospecto">
+                            <field name="adt_fecha_asignacion"/>
+                            <field name="adt_proteccion_hasta"/>
+                            <field name="adt_asignacion_auto"/>
+                            <field name="adt_vendedor_anterior_id"/>
+                            <field name="adt_asignados_ids" widget="many2many_tags"/>
+                            <field name="adt_creada_por_expediente"/>
+                        </group>
+                        <group string="Comisión" attrs="{'invisible': [('adt_comision_estado', '=', False)]}">
+                            <field name="adt_comision_user_id" groups="sales_team.group_sale_salesman_all_leads"/>
+                            <field name="adt_comisionable" groups="sales_team.group_sale_salesman_all_leads"/>
+                            <field name="adt_comision_estado"/>
+                            <field name="adt_comision_nota" groups="sales_team.group_sale_salesman_all_leads"/>
+                            <div colspan="2" groups="sales_team.group_sale_salesman_all_leads">
+                                <button name="action_adt_validar_comision" type="object" string="Validar comisión"
+                                        class="btn-primary"
+                                        attrs="{'invisible': ['|', ('adt_comisionable', '=', False), ('adt_comision_estado', '=', 'validada')]}"/>
+                                <button name="action_adt_observar_comision" type="object" string="Observar"
+                                        class="btn-secondary ml-2"
+                                        attrs="{'invisible': [('adt_comision_estado', 'in', ('observada', 'no_aplica'))]}"/>
+                            </div>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="crm_lead_view_search_adt_seguimiento" model="ir.ui.view">
+        <field name="name">crm.lead.search.adt.seguimiento</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="adt_crm.crm_lead_view_search_adt"/>
+        <field name="arch" type="xml">
+            <filter name="adt_sin_actividad" position="after">
+                <filter string="Sin asignar (bandeja)" name="adt_bandeja"
+                        domain="[('user_id', '=', False), ('probability', '&lt;', 100)]"/>
+                <filter string="En pausa" name="adt_en_pausa"
+                        domain="[('adt_pausa_hasta', '&gt;=', context_today().strftime('%Y-%m-%d'))]"/>
+            </filter>
+        </field>
+    </record>
+
+    <!-- ============================================================ bandeja -->
+    <record id="action_adt_crm_bandeja" model="ir.actions.act_window">
+        <field name="name">Bandeja sin asignar</field>
+        <field name="res_model">crm.lead</field>
+        <field name="view_mode">tree,kanban,form</field>
+        <field name="domain">[('type', '=', 'opportunity'), ('user_id', '=', False)]</field>
+        <field name="context">{'default_type': 'opportunity'}</field>
+        <field name="search_view_id" ref="crm.view_crm_case_opportunities_filter"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">La bandeja está vacía</p>
+            <p>Aquí llegan los prospectos de un vendedor que se fue, los que nadie contactó a tiempo, los
+               que pasaron 15 días sin contacto y los de Facebook o la web cuando no hay reparto automático. Asígnalos
+               editando el campo «Comercial», o deja que un vendedor los tome desde la app.</p>
+        </field>
+    </record>
+
+    <!-- ============================================================ comisiones -->
+    <record id="crm_lead_view_tree_adt_comisiones" model="ir.ui.view">
+        <field name="name">crm.lead.tree.adt.comisiones</field>
+        <field name="model">crm.lead</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <tree string="Comisiones" editable="bottom" create="false" delete="false"
+                  decoration-success="adt_comision_estado == 'validada'"
+                  decoration-warning="adt_comision_estado == 'observada'"
+                  decoration-muted="adt_comision_estado == 'no_aplica'">
+                <header>
+                    <button name="action_adt_validar_comision" type="object" string="Validar"/>
+                    <button name="action_adt_observar_comision" type="object" string="Observar"/>
+                </header>
+                <field name="date_closed" string="Ganada el" readonly="1"/>
+                <field name="adt_comision_user_id" string="Vendedor"/>
+                <field name="name" readonly="1"/>
+                <field name="partner_id" readonly="1" optional="show"/>
+                <field name="adt_canal" readonly="1" optional="show"/>
+                <field name="create_date" string="Registrada el" readonly="1" optional="show"/>
+                <field name="expected_revenue" readonly="1" sum="Total" optional="show"/>
+                <field name="adt_creada_por_expediente" readonly="1" optional="hide"/>
+                <field name="adt_comisionable"/>
+                <field name="adt_comision_estado"/>
+                <field name="adt_comision_nota"/>
+            </tree>
+        </field>
+    </record>
+    <record id="crm_lead_view_pivot_adt_comisiones" model="ir.ui.view">
+        <field name="name">crm.lead.pivot.adt.comisiones</field>
+        <field name="model">crm.lead</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <pivot string="Comisiones" sample="1">
+                <field name="adt_comision_user_id" type="row"/>
+                <field name="adt_comision_estado" type="col"/>
+                <field name="expected_revenue" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="crm_lead_view_search_adt_comisiones" model="ir.ui.view">
+        <field name="name">crm.lead.search.adt.comisiones</field>
+        <field name="model">crm.lead</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <search string="Comisiones">
+                <field name="adt_comision_user_id" string="Vendedor"/>
+                <field name="name"/>
+                <filter string="Por validar" name="por_validar" domain="[('adt_comision_estado', '=', 'pendiente')]"/>
+                <filter string="Validadas" name="validadas" domain="[('adt_comision_estado', '=', 'validada')]"/>
+                <filter string="Observadas" name="observadas" domain="[('adt_comision_estado', '=', 'observada')]"/>
+                <filter string="No aplica" name="no_aplica" domain="[('adt_comision_estado', '=', 'no_aplica')]"/>
+                <separator/>
+                <filter string="Ganada el" name="ganada_el" date="date_closed"/>
+                <group expand="0" string="Agrupar por">
+                    <filter string="Vendedor" name="g_vendedor" context="{'group_by': 'adt_comision_user_id'}"/>
+                    <filter string="Mes" name="g_mes" context="{'group_by': 'date_closed:month'}"/>
+                    <filter string="Estado" name="g_estado" context="{'group_by': 'adt_comision_estado'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_adt_crm_comisiones" model="ir.actions.act_window">
+        <field name="name">Comisiones</field>
+        <field name="res_model">crm.lead</field>
+        <field name="view_mode">tree,pivot,form</field>
+        <field name="domain">[('type', '=', 'opportunity'), ('stage_id.is_won', '=', True), ('adt_comision_estado', '!=', False)]</field>
+        <field name="context">{'search_default_g_mes': 1, 'search_default_g_vendedor': 1, 'create': False}</field>
+        <field name="search_view_id" ref="crm_lead_view_search_adt_comisiones"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'tree', 'view_id': ref('crm_lead_view_tree_adt_comisiones')}),
+            (0, 0, {'view_mode': 'pivot', 'view_id': ref('crm_lead_view_pivot_adt_comisiones')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Aún no hay ventas ganadas</p>
+            <p>Cada venta ganada queda a nombre del vendedor. Es comisionable si el prospecto se
+               registró antes del expediente. Valídalas u obsérvalas aquí.</p>
+        </field>
+    </record>
+
+    <!-- ============================================================ disciplina -->
+    <record id="adt_crm_disciplina_view_tree" model="ir.ui.view">
+        <field name="name">adt.crm.disciplina.tree</field>
+        <field name="model">adt.crm.disciplina</field>
+        <field name="arch" type="xml">
+            <tree string="Disciplina de seguimiento" create="false" edit="false" delete="false"
+                  decoration-danger="vencidas &gt; 0" decoration-warning="sin_accion &gt; 0">
+                <field name="user_id"/>
+                <field name="abiertas" sum="Total"/>
+                <field name="pct_con_accion" string="% con próxima acción"/>
+                <field name="sin_accion" sum="Total"/>
+                <field name="vencidas" sum="Total"/>
+                <field name="para_hoy" sum="Total"/>
+                <field name="en_pausa" sum="Total"/>
+                <field name="sin_contactar" sum="Total"/>
+                <field name="ganadas_30" sum="Total"/>
+                <field name="perdidas_30" sum="Total"/>
+            </tree>
+        </field>
+    </record>
+    <record id="action_adt_crm_disciplina" model="ir.actions.act_window">
+        <field name="name">Disciplina de seguimiento</field>
+        <field name="res_model">adt.crm.disciplina</field>
+        <field name="view_mode">tree</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Sin oportunidades asignadas</p>
+            <p>Toda oportunidad abierta debe tener una próxima acción o estar en pausa.</p>
+        </field>
+    </record>
+
+    <!-- ============================================================ reasignar cartera -->
+    <record id="adt_crm_reasignar_wizard_view_form" model="ir.ui.view">
+        <field name="name">adt.crm.reasignar.wizard.form</field>
+        <field name="model">adt.crm.reasignar.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Reasignar cartera">
+                <group>
+                    <field name="origen_id" options="{'no_create': True}" context="{'active_test': False}"/>
+                    <field name="alcance" widget="radio"/>
+                    <field name="cantidad" readonly="1"/>
+                    <field name="destino" widget="radio"/>
+                    <field name="destino_id" options="{'no_create': True}"
+                           attrs="{'invisible': [('destino', '!=', 'usuario')], 'required': [('destino', '=', 'usuario')]}"/>
+                    <field name="motivo" placeholder="Ej.: Dejó la empresa"/>
+                </group>
+                <p class="text-muted">
+                    El historial de cada oportunidad se conserva y anota el cambio: quién la tenía, quién la
+                    recibe, el motivo y quién lo hizo. Las actividades pendientes y el expediente en curso
+                    pasan al nuevo vendedor, que recibe un aviso en la app.
+                </p>
+                <footer>
+                    <button name="action_reasignar" type="object" string="Reasignar" class="btn-primary"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_adt_crm_reasignar" model="ir.actions.act_window">
+        <field name="name">Reasignar cartera</field>
+        <field name="res_model">adt.crm.reasignar.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- ============================================================ menús (CRM nativo, modo desarrollador) -->
+    <menuitem id="menu_adt_crm_bandeja" name="Bandeja sin asignar" parent="crm.crm_menu_sales"
+              action="action_adt_crm_bandeja" sequence="3" groups="sales_team.group_sale_salesman_all_leads"/>
+    <menuitem id="menu_adt_crm_reasignar" name="Reasignar cartera" parent="crm.crm_menu_sales"
+              action="action_adt_crm_reasignar" sequence="4" groups="sales_team.group_sale_salesman_all_leads"/>
+    <menuitem id="menu_adt_crm_comisiones" name="Comisiones" parent="crm.crm_menu_report"
+              action="action_adt_crm_comisiones" sequence="4" groups="sales_team.group_sale_salesman_all_leads"/>
+    <menuitem id="menu_adt_crm_disciplina" name="Disciplina de seguimiento" parent="crm.crm_menu_report"
+              action="action_adt_crm_disciplina" sequence="5" groups="sales_team.group_sale_salesman_all_leads"/>
+</odoo>

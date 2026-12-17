@@ -8,6 +8,8 @@ from odoo.tests.common import TransactionCase
 
 from odoo.addons.mail.tests.common import mail_new_test_user
 
+from .common import aislar_datos
+
 
 class AdtCrmCase(TransactionCase):
 
@@ -15,6 +17,7 @@ class AdtCrmCase(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.env = cls.env(context=dict(cls.env.context, tracking_disable=True, mail_notrack=True))
+        aislar_datos(cls.env)
         cls.asesora = mail_new_test_user(cls.env, login='asesora_crm', name='Asesora CRM',
                                          groups='base.group_user,sales_team.group_sale_salesman')
         cls.Lead = cls.env['crm.lead']
@@ -121,6 +124,82 @@ class TestFlujo(AdtCrmCase):
         self.assertEqual(lead.user_id, self.asesora)
         self.assertEqual(self._clave(lead), 'expediente')
 
+    def test_expediente_enlaza_prospecto_sin_documento(self):
+        self.cliente.write({'nombre_completo': 'Juan', 'apellido_paterno': 'Pérez', 'apellido_materno': 'Quispe'})
+        lead = self._lead(adt_documento=False, contact_name='juancho peres', mobile='+51 987 654 321')
+        self.assertFalse(lead.partner_id)
+        antes = self.Lead.search_count([])
+        expediente = self.env['adt.expediente'].create({'cliente_id': self.cliente.id, 'asesora_id': self.asesora.id})
+        self.assertEqual(expediente.lead_id, lead)
+        self.assertEqual(self.Lead.search_count([]), antes, 'No se crea otra oportunidad')
+        self.assertEqual(self._clave(lead), 'expediente')
+        self.assertEqual(lead.partner_id, self.cliente)
+        self.assertEqual(lead.adt_documento, '45678912')
+        self.assertEqual((lead.adt_nombres, lead.adt_apellido_paterno, lead.adt_apellido_materno),
+                         ('Juan', 'Pérez', 'Quispe'))
+        self.assertEqual(lead.contact_name, 'Juan Pérez Quispe')
+        self.assertTrue(any('juancho peres' in (m.body or '') for m in lead.message_ids))
+
+    def _expediente_desde(self, lead):
+        return self.env['adt.expediente'].with_context(adt_crm_prospecto_id=lead.id).create(
+            {'cliente_id': self.cliente.id, 'asesora_id': self.asesora.id})
+
+    def test_expediente_desde_prospecto(self):
+        """Se enlaza al prospecto de origen aunque no coincidan el celular ni el nombre."""
+        lead = self._lead(adt_documento=False, contact_name='Jhon', mobile='966383406')
+        antes = self.Lead.search_count([])
+        expediente = self._expediente_desde(lead)
+        self.assertEqual(expediente.lead_id, lead)
+        self.assertEqual(self.Lead.search_count([]), antes, 'No se crea otra oportunidad')
+        self.assertEqual(lead.partner_id, self.cliente)
+        self.assertEqual(lead.adt_documento, '45678912')
+        self.assertEqual(self._clave(lead), 'expediente')
+
+    def test_expediente_manda_el_nombre_del_cliente(self):
+        """También si el prospecto ya tenía el documento; el título escrito a mano no se toca."""
+        self.cliente.write({'nombre_completo': 'Juan', 'apellido_paterno': 'Pérez', 'apellido_materno': 'Quispe'})
+        lead = self._lead(contact_name='Juancho')
+        lead.write({'contact_name': 'Juancho', 'name': 'Juancho — Moto'})
+        self.assertEqual(self._expediente_desde(lead).lead_id, lead)
+        self.assertEqual(lead.contact_name, 'Juan Pérez Quispe')
+        self.assertEqual(lead.adt_apellido_paterno, 'Pérez')
+        self.assertEqual(lead.name, 'Juan Pérez Quispe — Moto')
+        manual = self._lead(adt_documento=False, contact_name='Pepe', name='Flota de Pepe', mobile='966383406')
+        manual._adt_identificar(self.cliente)
+        self.assertEqual(manual.name, 'Flota de Pepe')
+
+    def test_expediente_desde_prospecto_que_no_corresponde(self):
+        # El prospecto ya tiene otro documento: es otra persona.
+        otro = self._lead(adt_documento='40404040', contact_name='Otra persona', mobile='912345678')
+        expediente = self._expediente_desde(otro)
+        self.assertNotEqual(expediente.lead_id, otro)
+        self.assertTrue(any('no se enlazó' in (m.body or '') for m in otro.message_ids))
+
+    def test_expediente_desde_prospecto_cliente_de_otra_asesora(self):
+        """Abrirlo desde un prospecto propio no le quita el cliente a quien ya lo atiende."""
+        otra = mail_new_test_user(self.env, login='otra_crm2', name='Otra CRM',
+                                  groups='base.group_user,sales_team.group_sale_salesman')
+        ajeno = self._lead(user_id=otra.id)
+        propio = self._lead(adt_documento=False, contact_name='Jhon', mobile='966383406')
+        self.assertEqual(self._expediente_desde(propio).lead_id, ajeno)
+        self.assertFalse(propio.partner_id)
+
+    def test_expediente_no_toma_a_un_familiar_con_el_mismo_celular(self):
+        familiar = self._lead(adt_documento=False, contact_name='Rosa Huamán')
+        expediente = self.env['adt.expediente'].create({'cliente_id': self.cliente.id, 'asesora_id': self.asesora.id})
+        self.assertNotEqual(expediente.lead_id, familiar)
+        self.assertEqual(familiar.contact_name, 'Rosa Huamán')
+
+    def test_expediente_no_toma_prospecto_ajeno(self):
+        otra = mail_new_test_user(self.env, login='otra_crm', name='Otra CRM',
+                                  groups='base.group_user,sales_team.group_sale_salesman')
+        ajeno = self._lead(adt_documento=False, contact_name='Ajeno', user_id=otra.id)
+        otro_doc = self._lead(adt_documento='40404040', contact_name='Otra persona')
+        otro_celular = self._lead(adt_documento=False, contact_name='Otro celular', mobile='912345678')
+        expediente = self.env['adt.expediente'].create({'cliente_id': self.cliente.id, 'asesora_id': self.asesora.id})
+        self.assertNotIn(expediente.lead_id, ajeno | otro_doc | otro_celular)
+        self.assertFalse((ajeno | otro_doc | otro_celular).mapped('partner_id'))
+
     def test_expediente_rechazado_pierde(self):
         lead = self._lead()
         expediente = self.env['adt.expediente'].create({'cliente_id': self.cliente.id, 'asesora_id': self.asesora.id})
@@ -170,6 +249,8 @@ class TestFlujo(AdtCrmCase):
         lead = self._lead()
         estancada = self._lead(adt_documento='12312312', mobile='912312312')
         estancada.stage_id = self.Lead._adt_etapa('simulado')
+        # Sin próxima acción (el vendedor la cerró sin agendar otra).
+        estancada.activity_ids.unlink()
         hace = fields.Datetime.now() - timedelta(days=10)
         self.Lead.flush()
         self.env.cr.execute('UPDATE crm_lead SET create_date = %s, date_last_stage_update = %s WHERE id IN %s',

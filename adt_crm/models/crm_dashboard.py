@@ -61,7 +61,18 @@ class AdtCrmDashboard(models.AbstractModel):
         if user_id:
             dominio_act.append(('user_id', '=', user_id))
 
+        en_pausa = abiertas.filtered(lambda l: l.adt_pausa_hasta and l.adt_pausa_hasta >= hoy)
+        con_accion = abiertas.filtered(lambda l: l.activity_ids or l in en_pausa)
+        bandeja = 0 if user_id else Lead.search_count([('type', '=', 'opportunity'), ('active', '=', True),
+                                                      ('stage_id.is_won', '=', False), ('user_id', '=', False)])
+        comisiones = 0 if user_id else Lead.search_count([('type', '=', 'opportunity'),
+                                                         ('adt_comision_estado', '=', 'pendiente')])
+
         return {
+            'en_pausa': len(en_pausa),
+            'pct_con_accion': _pct(len(con_accion), len(abiertas)),
+            'bandeja': bandeja,
+            'comisiones_por_validar': comisiones,
             'etapas': etapas,
             'abiertas': len(abiertas),
             'monto_abierto': sum(abiertas.mapped('expected_revenue')),

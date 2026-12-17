@@ -178,4 +178,13 @@ Las preguntas abiertas se resolvieron con estos supuestos. Cambiarlos es simple:
 
 - `adt_crm`: fases 1 a 4 (modelo, automatizaciones, recompra, cron, reportes, API de la app, formulario web y webhook de Meta). Pruebas en `adt_crm/tests`.
 - `adt_crm_dashboard_ceo`: puente con el Dashboard Ejecutivo (se instala solo).
-- API de la app: `adt_crm/doc/API_CRM_MOVIL.md`. **Pendiente:** las pantallas en la app (`adt_client/sell`).
+- API de la app: `adt_crm/doc/API_CRM_MOVIL.md`.
+- Seguimiento del vendedor (`models/crm_lead_seguimiento.py`): próxima acción siempre agendada, resultado de cada
+  contacto, pausas, 3 intentos, protección de 15 días, reparto por turnos con plazo de 2 horas hábiles, bandeja del
+  supervisor, reasignación de cartera, link personal del vendedor (`/quiero-mi-moto/CÓDIGO`), comisión validada por
+  el supervisor y reporte de disciplina. Flujo completo en `adt_crm/doc/flujo-crm.excalidraw`.
+- Supervisor (fijo en tienda): Odoo web, Flota 360 › 10. CRM comercial (filtros «Sin asignar» y «En pausa»,
+  Disciplina, Comisiones, Reasignar cartera).
+- App de ventas (`adt_client/sell`, `presentation/crm`): pestaña Prospectos (agenda), ficha con WhatsApp/llamar,
+  «Registrar qué pasó», simular y enviar el PDF por WhatsApp, crear expediente; en Más, «Mi link de ventas» y
+  «Mis ventas». Avisos push `crm_lead` y `crm_agenda`.
