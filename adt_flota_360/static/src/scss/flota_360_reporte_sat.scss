@@ -23,6 +23,24 @@ $rs-titulos: Manrope, Inter, system-ui, sans-serif;
 .adt_rep__fecha { display: flex; align-items: center; gap: 2px; }
 .adt_rep__avisos { display: flex; flex-direction: column; gap: 8px; &:empty { display: none; } }
 .adt_rep__lista { display: flex; flex-direction: column; gap: 16px; }
+// Placas sin consultar: aviso del día y herramientas para buscarlas a mano.
+.adt_rep__problema {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #FFF1DB;
+    color: $rs-warn;
+    font-size: 13px;
+    > div { flex: 1 1 300px; display: flex; flex-direction: column; gap: 2px; b { font-size: 14px; } }
+    details { flex: 1 1 100%; }
+    summary { display: inline-block; cursor: pointer; text-decoration: underline; }
+    li { margin-top: 8px; overflow-wrap: anywhere; }
+    &.is-resuelto { background: $rs-blue-bg; color: $rs-blue-d; }
+}
+.adt_rep__herramientas { flex-wrap: wrap; gap: 8px; }
 .adt_rep__n { font-size: 12px; font-weight: 600; opacity: .75; }
 
 // Días anteriores: cada uno dice si trajo papeletas nuevas.
@@ -49,6 +67,7 @@ $rs-titulos: Manrope, Inter, system-ui, sans-serif;
     span { font-size: 12px; }
     &:hover { border-color: #B9C6F5; }
     &.is-nuevas span { color: $rs-crit; font-weight: 600; }
+    &.is-fallas span { color: $rs-warn; font-weight: 600; }
     &.is-vacio { border-style: dashed; background: transparent; }
     &[aria-current] { border-color: $rs-blue; border-style: solid; background: $rs-blue-bg; box-shadow: inset 0 0 0 1px $rs-blue; }
 }
@@ -93,11 +112,11 @@ button.adt_rep__placa-n:hover { border-color: $rs-blue; color: $rs-blue-d; }
 .adt_rep .adt_fcrm__kpis .adt_fcrm__link { align-self: flex-start; font-size: 12.5px !important; }
 
 // Cantidad de nuevas en el menú lateral.
-.adt_rep .adt_fcrm__nav { position: relative; }
+.adt_rep .adt_fcrm__nav.adt_fcrm__nav { position: relative; height: auto; min-height: 60px; padding: 10px 4px; line-height: 1.25; }
 .adt_rep__marca {
     position: absolute;
     top: 4px;
-    right: 8px;
+    right: 4px;
     min-width: 20px;
     padding: 1px 5px;
     border-radius: 999px;
@@ -106,6 +125,7 @@ button.adt_rep__placa-n:hover { border-color: $rs-blue; color: $rs-blue-d; }
     font-size: 11px;
     font-weight: 700;
     text-align: center;
+    &.is-fallas { background: #B45309; }
 }
 
 // Capturas: qué hacer en cada grupo, y detalle lateral.
@@ -145,3 +165,7 @@ button.adt_rep__placa-n:hover { border-color: $rs-blue; color: $rs-blue-d; }
 .adt_rep__notas > li { padding: 4px 0 4px 14px; border-left: 3px solid #F2C27F; & + li { margin-top: 6px; } &.is-critico { border-color: $rs-crit; } }
 .adt_rep__orden { display: flex; flex-direction: column; gap: 3px; padding: 12px 0; border-top: 1px solid $rs-line;
     > div { display: flex; justify-content: space-between; gap: 12px; } &:first-child { border-top: 0; padding-top: 0; } }
+.adt_fcrm__table.adt_rep__motos.adt_rep__fallidas {
+    tbody tr { cursor: default; }
+    .adt_rep__sub { overflow-wrap: anywhere; }
+}

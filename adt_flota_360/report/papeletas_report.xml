@@ -42,12 +42,29 @@
                         .pap-res td:first-child { background: #EEF2FE; color: #1E3FA8; font-weight: bold; width: 55%; }
                         .pap-aviso { background: #FFF1DB; color: #7A4100; padding: 6px 10px; margin: 6px 0; }
                     </style>
-                    <div style="font-size: 22px; font-weight: bold; color: #1E3FA8;">Reporte diario de papeletas</div>
+                    <div style="font-size: 22px; font-weight: bold; color: #1E3FA8;"><t t-if="solo_fallidas">Placas sin consultar en el SAT</t><t t-else="">Reporte diario de papeletas</t></div>
                     <div>Razón social: <b t-esc="razon"/></div>
                     <div>Fecha: <b t-esc="fd(rep['fecha'])"/>
                         <t t-if="rep['consulta']['fin']"> · última consulta al SAT: <t t-esc="fh(rep['consulta']['fin'])"/></t></div>
                     <div t-if="filtro">Filtro: <b t-esc="filtro"/></div>
                     <div t-if="not rep['consulta']['hubo']" class="pap-aviso">No hubo consulta al SAT para este día: se muestra lo último conocido.</div>
+                    <t t-if="solo_fallidas">
+                        <p style="margin-top: 10px;">El monitor no pudo consultarlas este día. Búscalas a mano en la web del SAT y anota el resultado.</p>
+                        <table class="pap-t" style="page-break-inside: auto;">
+                            <colgroup><col style="width: 11%;"/><col style="width: 27%;"/><col style="width: 24%;"/><col style="width: 17%;"/><col style="width: 21%;"/></colgroup>
+                            <thead><tr><th>Placa</th><th>Cliente</th><th>Motivo</th><th>Última consulta correcta</th><th>Resultado manual</th></tr></thead>
+                            <tbody><tr t-foreach="fallidas" t-as="f" style="page-break-inside: avoid;">
+                                <td><b t-esc="f['placa']"/></td>
+                                <td><t t-esc="f['cliente'] or 'Sin cliente'"/><br/><small t-esc="razon_de.get(f['razon']) or 'Sin razón social'"/></td>
+                                <td t-esc="f['motivo']"/>
+                                <td><t t-if="f['ultima']"><t t-esc="fh(f['ultima'])"/><br/><small><t t-esc="f['papeletas']"/> papeleta(s) pendiente(s)</small></t><t t-else="">Nunca</t></td>
+                                <td/>
+                            </tr></tbody>
+                        </table>
+                        <p t-if="not fallidas">Todas las placas se consultaron bien.</p>
+                        <div><b>Total: <t t-esc="len(fallidas)"/> placa(s)</b></div>
+                    </t>
+                    <t t-else="">
                     <div t-if="rep['sin_consultar']" class="pap-aviso">
                         Placas que no se pudieron consultar (<t t-esc="len(rep['sin_consultar'])"/>):
                         <t t-esc="', '.join(f['placa'] for f in rep['sin_consultar'])"/></div>
@@ -93,6 +110,7 @@
                     </t>
                     <div style="text-align: right; font-size: 16px; font-weight: bold; color: #8F1D17; margin-top: 16px;">
                         TOTAL A PAGAR: <t t-esc="fmt(total)"/></div>
+                    </t>
                 </div>
             </div>
         </t>

@@ -95,6 +95,39 @@ class TestReporteSat(SavepointCase):
         self.assertEqual(g['total'], 100.0)
         self.assertTrue(g['papeletas'][0]['consultada'])
 
+    def test_placas_sin_consultar(self):
+        ayer = fields.Datetime.now() - timedelta(days=2)
+        self._consulta(None, 'RP1001', [('T1', 100.0, 'Pendiente')], hora=ayer)
+        Ejecucion = self.env['adt.papeleta.sat.ejecucion']
+        corrida = Ejecucion._crear([{'placa': 'RP1001', 'vehicle_id': self.adt.id}, {'placa': 'RP1002', 'vehicle_id': self.dkirjm.id}])
+        corrida._tomar()
+        corrida.linea_ids[0]._aplicar_resultado({'estado': 'error', 'mensaje': 'CapSolver: ERROR_CAPTCHA_UNSOLVABLE'}, None)
+        corrida._cerrar('fallida', error='El monitor dejó de responder')
+        rep = self.service.reporte_papeletas()
+        f = {x['placa']: x for x in rep['sin_consultar']}
+        self.assertEqual((f['RP1001']['motivo'], f['RP1001']['razon'], f['RP1001']['papeletas'], bool(f['RP1001']['ultima'])),
+                         ('No se pudo resolver el captcha del SAT', 'adt', 1, True))
+        self.assertIn('No se llegó a consultar', f['RP1002']['motivo'])
+        self.assertFalse(f['RP1002']['ultima'])
+        self.assertIn('El monitor dejó de responder', [p['error'] for p in rep['consulta']['problemas']])
+        hoy = next(h for h in rep['historial'] if h['fecha'] == rep['fecha'])
+        self.assertEqual(hoy['sin_consultar'], len(rep['sin_consultar']))
+
+        self.assertEqual(self.service.sat_novedades()['consultas'], len(rep['sin_consultar']))
+
+        datos = {'fecha': rep['fecha'], 'razon': None, 'placas': ['RP1002'], 'filtro': '', 'solo': 'sin_consultar'}
+        html = self.env.ref('adt_flota_360.action_report_papeletas_diario')._render_qweb_html([], data=datos)[0].decode()
+        self.assertIn('RP1002', html)
+        self.assertNotIn('RP1001', html)
+        self.assertNotIn('TOTAL A PAGAR', html)
+
+        # Si más tarde se consulta bien, sale de la lista.
+        self._consulta(None, 'RP1002', [], hora=fields.Datetime.now())
+        rep = self.service.reporte_papeletas()
+        self.assertNotIn('RP1002', [x['placa'] for x in rep['sin_consultar']])
+        hoy = next(h for h in rep['historial'] if h['fecha'] == rep['fecha'])
+        self.assertEqual(hoy['sin_consultar'], len(rep['sin_consultar']))
+
     def test_pdf_respeta_placas_y_razon(self):
         self._consulta(self.dia2, 'RP1001', [('T1', 100.0, 'Pendiente')])
         self._consulta(self.dia2, 'RP1002', [('T2', 44.0, 'Pendiente')])

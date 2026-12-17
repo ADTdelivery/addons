@@ -2,18 +2,20 @@ odoo.define('adt_flota_360.ReporteSat', function (require) {
     'use strict';
 
     /**
-     * Reporte del día de la vista SAT (mezcla para adt_flota_360.Indicadores, con el diseño del CRM).
+     * «Reporte placa» de la vista SAT (mezcla para adt_flota_360.Indicadores, con el diseño del CRM).
      *
      * Días     los últimos 10, con cuántas papeletas nuevas trajo cada uno; siempre hay reporte.
      * Cifras   total a pagar, papeletas y placas monitoreadas, de la empresa elegida.
      * Cuadros  nuevas, en riesgo de captura…: cada uno filtra la lista.
      * Lista    placas con papeletas nuevas, las que ya tenían y las que dejaron de figurar.
+     * Lo que el monitor no pudo consultar va en su propia sección (adt_flota_360.ConsultasSat).
      * PDF      el formato en papel con lo mismo que se ve en pantalla.
      *
      * El servidor envía el día completo y aquí se filtra, para que buscar sea inmediato.
      */
     var esc = _.escape;
     var ICONOS = {
+        consultas: '<path d="M12 3l10 17H2L12 3z"/><path d="M12 10v4M12 17v.01"/>',
         reporte: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
         papeletas: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
         capturas: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
@@ -29,7 +31,7 @@ odoo.define('adt_flota_360.ReporteSat', function (require) {
     // Cuadros que filtran la lista: clave, etiqueta, color cuando hay alguna.
     var CUADROS = [
         ['nueva', 'Papeletas nuevas', 'vencidas'], ['riesgo', 'En riesgo de captura', 'vencidas'],
-        ['salieron', 'Dejaron de figurar', 'ok'], ['sin_consultar', 'Placas sin consultar', 'hoy'],
+        ['salieron', 'Dejaron de figurar', 'ok'],
     ];
 
     function svg(nombre, tam, trazo) {
@@ -112,7 +114,7 @@ odoo.define('adt_flota_360.ReporteSat', function (require) {
             return this._repPedir(f).then(function (d) {
                 if (pedido === self._repSeq) {
                     self.rep = d;
-                    if (self.tab === 'reporte') { self._repRender(); }
+                    self._repPintar();
                 }
             }).guardedCatch(function () {
                 if (pedido === self._repSeq) {
@@ -141,14 +143,19 @@ odoo.define('adt_flota_360.ReporteSat', function (require) {
             if (f === 'salieron') {
                 return base.filter(function (g) { return g.salieron.length; });
             }
-            if (f === 'sin_consultar') {
-                var fallidas = _.pluck(this.rep.sin_consultar, 'placa');
-                return base.filter(function (g) { return _.contains(fallidas, g.placa); });
-            }
             return f ? base.filter(function (g) { return _.some(g.papeletas, function (p) { return cumple(p, f); }); }) : base;
         },
 
         // ------------------------------------------------------------ pintado
+
+        /** El día elegido lo comparten «Reporte placa» y «Sin consultar»: pinta la que está abierta. */
+        _repPintar: function () {
+            if (this.tab === 'reporte') {
+                this._repRender();
+            } else if (this.tab === 'consultas') {
+                this._conRender();
+            }
+        },
 
         _repRender: function () {
             var d = this.rep;
@@ -161,7 +168,6 @@ odoo.define('adt_flota_360.ReporteSat', function (require) {
                 $r.html(
                     '<div class="adt_fcrm__head" data-ref="rep-head"></div>' +
                     '<nav class="adt_rep__dias" data-ref="rep-dias" aria-label="Reportes anteriores"></nav>' +
-                    '<div class="adt_rep__avisos" data-ref="rep-avisos"></div>' +
                     '<div data-ref="rep-razones"></div>' +
                     '<div class="adt_fcrm__cols"><section class="adt_fcrm__kpis" aria-label="Resumen" data-ref="rep-kpis"></section>' +
                         '<section class="adt_fcrm__atender adt_rep__cuadros"><h2>Toca un cuadro para filtrar la lista</h2><div data-ref="rep-cuadros"></div></section></div>' +
@@ -172,55 +178,36 @@ odoo.define('adt_flota_360.ReporteSat', function (require) {
                     '<div class="adt_rep__lista" data-ref="rep-lista" aria-live="polite"></div>');
                 this._ref('rep-buscar').val(this.repBusqueda);
             }
-            this._repRenderCabecera();
+            var c = this.rep.consulta;
+            this._repRenderCabecera('Reporte de placas', c.hubo ? 'Consulta al SAT del ' + fechaHora(c.inicio) + ' al ' + fechaHora(c.fin)
+                : 'Sin consulta al SAT este día' + (c.fin ? ': se muestra lo último conocido, del ' + fechaHora(c.fin) : ''), 'rep-pdf',
+            function (h) {
+                return !h.hubo ? ['Sin consulta', 'is-vacio'] : (h.nuevas ? [plural(h.nuevas, 'nueva', 'nuevas'), 'is-nuevas'] : ['Sin nuevas', '']);
+            });
             this._repRenderCuerpo();
         },
 
-        _repRenderCabecera: function () {
+        /** Título con la fecha y la tira de días. deDia(h) da [texto, clase] de cada día. */
+        _repRenderCabecera: function (titulo, detalle, pdf, deDia) {
             var d = this.rep;
-            var c = d.consulta;
             var indice = dia(d.fecha);
-            var titulo = d.fecha === d.ultimo ? 'Reporte de hoy' : 'Reporte del ' + indice.format('D [de] MMMM');
-            if (d.fecha === d.ultimo && !indice.isSame(moment(), 'day')) {
-                titulo = 'Reporte del ' + indice.format('D [de] MMMM');
-            }
+            var hoy = d.fecha === d.ultimo && indice.isSame(moment(), 'day');
             var boton = function (delta, icono, texto, inactivo) {
                 return '<button type="button" class="adt_fcrm__icon-btn" data-rep-dia="' + indice.clone().add(delta, 'days').format('YYYY-MM-DD') + '" title="' + texto +
                     '" aria-label="' + texto + '"' + (inactivo ? ' disabled="disabled"' : '') + '>' + svg(icono, 18) + '</button>';
             };
             this._ref('rep-head').html(
-                '<div><span class="adt_fcrm__kicker">Papeletas SAT · ' + esc(indice.format('dddd D [de] MMMM [de] YYYY')) + '</span><h1>' + esc(titulo) + '</h1>' +
-                    '<p>' + (c.hubo ? 'Consulta al SAT del ' + fechaHora(c.inicio) + ' al ' + fechaHora(c.fin) : 'Sin consulta al SAT para este día') + '</p></div>' +
+                '<div><span class="adt_fcrm__kicker">Papeletas SAT · ' + esc(indice.format('dddd D [de] MMMM [de] YYYY')) + '</span><h1>' +
+                    esc(titulo + (hoy ? ' de hoy' : ' del ' + indice.format('D [de] MMMM'))) + '</h1><p>' + esc(detalle) + '</p></div>' +
                 '<div class="adt_fcrm__row"><div class="adt_rep__fecha">' + boton(-1, 'antes', 'Día anterior') +
                         '<input type="date" class="adt_fcrm__input" data-ref="rep-fecha" aria-label="Fecha del reporte" max="' + d.ultimo + '" value="' + d.fecha + '"/>' +
                         boton(1, 'despues', 'Día siguiente', d.fecha >= d.ultimo) + '</div>' +
                     '<button type="button" class="adt_fcrm__btn" data-action="refresh">' + svg('actualizar') + 'Actualizar</button>' +
-                    '<button type="button" class="adt_fcrm__btn is-primary" data-action="rep-pdf">' + svg('imprimir') + 'Imprimir / PDF</button></div>');
-
+                    '<button type="button" class="adt_fcrm__btn is-primary" data-action="' + pdf + '">' + svg('imprimir') + 'Imprimir / PDF</button></div>');
             this._ref('rep-dias').html(d.historial.map(function (h) {
-                var detalle = !h.hubo ? 'Sin consulta' : (h.nuevas ? plural(h.nuevas, 'nueva', 'nuevas') : 'Sin nuevas');
-                return '<button type="button" class="adt_rep__dia' + (!h.hubo ? ' is-vacio' : (h.nuevas ? ' is-nuevas' : '')) + '" data-rep-dia="' + h.fecha + '"' +
-                    (h.fecha === d.fecha ? ' aria-current="date"' : '') + ' title="' + esc(fecha(h.fecha) + ' · ' + detalle + (h.salieron ? ' · ' +
-                        plural(h.salieron, 'dejó de figurar', 'dejaron de figurar') : '')) + '"><b>' + esc(dia(h.fecha).format('ddd D').replace('.', '')) +
-                    '</b><span>' + detalle + '</span></button>';
-            }).join(''));
-
-            var avisos = [];
-            if (c.en_curso) {
-                avisos.push(['', 'El monitor está consultando: ' + c.en_curso.procesadas + ' de ' + plural(c.en_curso.total, 'placa', 'placas') + '. Actualiza para ver el avance.']);
-            }
-            if (!c.hubo) {
-                avisos.push([' is-warn', c.fin ? 'No hubo consulta al SAT para este día. Se muestra lo último conocido, del ' + fechaHora(c.fin) + '.'
-                    : 'Todavía no hay consultas del SAT registradas hasta esta fecha.']);
-            }
-            if (c.problema) {
-                avisos.push([' is-crit', c.problema]);
-            }
-            if (c.primera) {
-                avisos.push(['', 'Es la primera consulta registrada: todas las papeletas figuran como nuevas.']);
-            }
-            this._ref('rep-avisos').html(avisos.map(function (a) {
-                return '<p class="adt_fcrm__aviso' + a[0] + '">' + esc(a[1]) + '</p>';
+                var x = deDia(h);
+                return '<button type="button" class="adt_rep__dia ' + x[1] + '" data-rep-dia="' + h.fecha + '"' + (h.fecha === d.fecha ? ' aria-current="date"' : '') +
+                    ' title="' + esc(fecha(h.fecha) + ' · ' + x[0]) + '"><b>' + esc(dia(h.fecha).format('ddd D').replace('.', '')) + '</b><span>' + x[0] + '</span></button>';
             }).join(''));
         },
 
@@ -243,7 +230,6 @@ odoo.define('adt_flota_360.ReporteSat', function (require) {
 
             this._ref('rep-cuadros').html(CUADROS.map(function (c) {
                 var n = c[0] === 'salieron' ? _.flatten(_.pluck(base, 'salieron'), true).length
-                    : c[0] === 'sin_consultar' ? d.sin_consultar.length
                     : papeletas.filter(function (p) { return cumple(p, c[0]); }).length;
                 return '<button type="button" class="adt_fcrm__tile is-' + c[2] + (n ? '' : ' is-cero') + '" data-rep-filtro="' + c[0] + '" aria-pressed="' +
                     (self.repFiltro === c[0]) + '"><b>' + n + '</b><span>' + c[1] + '</span></button>';
@@ -257,15 +243,12 @@ odoo.define('adt_flota_360.ReporteSat', function (require) {
             var cuadro = _.find(CUADROS, function (c) { return c[0] === self.repFiltro; });
             this._ref('rep-filtro').html(cuadro ? '<button type="button" class="adt_fcrm__filtro" title="Quitar filtro" data-rep-filtro="' + cuadro[0] + '">' +
                 esc(cuadro[1]) + svg('cerrar', 14, 2.4) + '</button>' : '');
-            this._ref('rep-n').text('· ' + (this.repFiltro === 'sin_consultar' ? d.sin_consultar.length : visibles.length));
+            this._ref('rep-n').text('· ' + visibles.length);
             this._ref('rep-lista').html(this._repHtmlLista(visibles));
         },
 
         _repHtmlLista: function (placas) {
             var self = this;
-            if (this.repFiltro === 'sin_consultar') {
-                return this._repHtmlFallidas();
-            }
             var solo = this.repFiltro;
             var nuevas = placas.filter(function (g) { return g.grupo === 'nueva'; });
             var antes = placas.filter(function (g) { return g.grupo === 'antes'; });
@@ -329,15 +312,6 @@ odoo.define('adt_flota_360.ReporteSat', function (require) {
                             (p.consultada ? '<small class="adt_rep__viejo">No se pudo consultar; dato del ' + fechaHora(p.consultada) + '</small>' : '') + '</td>' +
                         '<td class="is-num">' + soles(p.monto) + '</td></tr>';
                 }).join('') + '</tbody>';
-        },
-
-        _repHtmlFallidas: function () {
-            var filas = this.rep.sin_consultar;
-            return '<section class="adt_fcrm__panel adt_rep__seccion"><header class="adt_fcrm__panel-head"><div><h2 class="adt_fcrm__h2">Placas sin consultar</h2></div>' +
-                '<p>El monitor no obtuvo respuesta. Si tenían papeletas, el reporte conserva las de su última consulta</p></header>' +
-                (filas.length ? '<div class="adt_fcrm__table-wrap"><table class="adt_fcrm__table"><thead><tr><th scope="col" style="width:20%">Placa</th><th scope="col">Motivo</th></tr></thead><tbody>' +
-                    filas.map(function (f) { return '<tr><th scope="row"><b>' + esc(f.placa) + '</b></th><td>' + esc(f.motivo) + '</td></tr>'; }).join('') + '</tbody></table></div>'
-                    : '<p class="adt_fcrm__small">Todas las placas se consultaron bien.</p>') + '</section>';
         },
 
         // ------------------------------------------------------------ acciones

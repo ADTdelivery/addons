@@ -2,35 +2,38 @@ odoo.define('adt_flota_360.Indicadores', function (require) {
     'use strict';
 
     /**
-     * Vista SAT (gerencia), con el diseño del CRM. Tres secciones en el menú lateral:
+     * Vista SAT (gerencia), con el diseño del CRM. Secciones del menú lateral:
      *
-     *   Reporte      las papeletas del día (adt_flota_360.ReporteSat).
+     *   Reporte placa  las papeletas del día (adt_flota_360.ReporteSat).
+     *   Sin consultar  las placas que el monitor no pudo revisar cada día (adt_flota_360.ConsultasSat).
      *   Indicadores  lo necesario para decidir: deuda, riesgo de captura, nuevas, pagadas y qué pagar primero.
      *   Capturas     motos con orden de captura, agrupadas por lo que hay que hacer (adt_flota_360.CapturasSat).
      *
-     * Cada sección pide sus datos la primera vez que se abre. La razón social elegida vale para las tres.
+     * Cada sección pide sus datos la primera vez que se abre. La razón social elegida vale para todas.
      */
     var AbstractAction = require('web.AbstractAction');
     var core = require('web.core');
     var ReporteSat = require('adt_flota_360.ReporteSat');
     var CapturasSat = require('adt_flota_360.CapturasSat');
+    var ConsultasSat = require('adt_flota_360.ConsultasSat');
 
     var u = ReporteSat.util;
     var esc = _.escape;
     var FUENTES = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap';
     // Sección: etiqueta del menú, método que la carga, dónde quedan sus datos y método que la pinta.
     var SECCIONES = {
-        reporte: ['Reporte', '_repCargar', 'rep', '_repRender'],
+        reporte: ['Reporte placa', '_repCargar', 'rep', '_repRender'],
+        consultas: ['Sin consultar', '_repCargar', 'rep', '_conRender'],
         papeletas: ['Indicadores', '_indCargar', 'ind', '_indRender'],
         capturas: ['Capturas', '_capCargar', 'cap', '_capRender'],
     };
     var MAX_PRIMERO = 10;
 
-    var VistaSat = AbstractAction.extend(ReporteSat.mixin, CapturasSat.mixin, {
+    var VistaSat = AbstractAction.extend(ReporteSat.mixin, ConsultasSat.mixin, CapturasSat.mixin, {
         template: 'adt_flota_360.Indicadores',
         hasControlPanel: false,
 
-        events: _.extend({}, ReporteSat.events, CapturasSat.events, {
+        events: _.extend({}, ReporteSat.events, ConsultasSat.events, CapturasSat.events, {
             'click [data-tab]': '_onTab',
             'click [data-razon]': '_onRazon',
             'click [data-action="refresh"]': '_onRefresh',
@@ -49,6 +52,7 @@ odoo.define('adt_flota_360.Indicadores', function (require) {
             this.novedades = {};  // nuevas por sección
             this._listas = [];
             this._repIniciar();
+            this._conIniciar();
             this._capIniciar();
         },
 
@@ -85,14 +89,15 @@ odoo.define('adt_flota_360.Indicadores', function (require) {
 
         // ------------------------------------------------------------ secciones
 
-        /** Menú lateral; Reporte y Capturas llevan la cantidad de nuevas. */
+        /** Menú lateral: cantidad de nuevas en Reporte y Capturas, y de placas que fallaron en Sin consultar. */
         _renderMenu: function () {
             var self = this;
             this._ref('menu').html(_.map(SECCIONES, function (x, clave) {
                 var n = self.novedades[clave];
-                var texto = n ? u.plural(n, 'nueva', 'nuevas') : '';
+                var fallas = clave === 'consultas';
+                var texto = !n ? '' : (fallas ? n + ' sin consultar' : u.plural(n, 'nueva', 'nuevas'));
                 return '<button type="button" class="adt_fcrm__nav" data-tab="' + clave + '"' + (self.tab === clave ? ' aria-current="page"' : '') + '>' +
-                    u.svg(clave, 20) + x[0] + (n ? '<span class="adt_rep__marca" title="' + texto + '" aria-label="' + texto + '">' + n + '</span>' : '') + '</button>';
+                    u.svg(clave, 20) + x[0] + (n ? '<span class="adt_rep__marca' + (fallas ? ' is-fallas' : '') + '" title="' + texto + '" aria-label="' + texto + '">' + n + '</span>' : '') + '</button>';
             }).join(''));
         },
         _cargarNovedades: function () {
@@ -217,7 +222,7 @@ odoo.define('adt_flota_360.Indicadores', function (require) {
         },
         _onRefresh: function () {
             this._cargarNovedades();
-            if (this.tab === 'reporte') {
+            if (this.tab === 'reporte' || this.tab === 'consultas') {
                 return this._repCargar(this.rep && this.rep.fecha !== this.rep.ultimo ? this.rep.fecha : null);
             }
             return this[SECCIONES[this.tab][1]]();

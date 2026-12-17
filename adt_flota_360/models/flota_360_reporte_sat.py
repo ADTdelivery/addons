@@ -23,6 +23,18 @@ LIMA_UTC = timedelta(hours=5)
 CONSULTA_COMPLETA = ('con_papeletas', 'sin_papeletas')
 DIAS_HISTORIAL = 10
 ESTADOS_EJECUCION_MALA = ('fallida', 'con_errores', 'cancelada')
+# Motivo de una placa sin consultar, en palabras de quien hace el seguimiento: (textos del monitor, motivo).
+MOTIVOS = [
+    (('zero_balance', 'insufficient', 'saldo insuficiente', 'sin saldo'), 'CapSolver se quedó sin saldo'),
+    (('captcha', 'capsolver', 'turnstile'), 'No se pudo resolver el captcha del SAT'),
+    (('timeout', 'timed out', 'tiempo de espera', 'no respond'), 'El SAT no respondió a tiempo'),
+    (('no se llegó a consultar',), 'No se llegó a consultar: la corrida se cortó antes'),
+]
+
+
+def motivo_de(mensaje):
+    texto = (mensaje or '').lower()
+    return next((motivo for claves, motivo in MOTIVOS if any(c in texto for c in claves)), 'La consulta dio error')
 
 
 def dia_reporte(utc):
@@ -41,8 +53,7 @@ class AdtFlota360ReporteSat(models.AbstractModel):
         Sat = self._modelo('adt.papeleta.sat', 'vehicle_id', 'primera_vez_visto', 'resuelta_en', 'deuda')
         if Sat is None:
             return {'disponible': False}
-        self.env['adt.papeleta.sat.import'].flush()
-        Sat.flush()
+        self._rep_flush()
 
         ultimo = self._rep_ultimo_dia()
         dia = min(fields.Date.to_date(fecha) or ultimo, ultimo)
@@ -58,7 +69,7 @@ class AdtFlota360ReporteSat(models.AbstractModel):
             'ultimo': fields.Date.to_string(ultimo),
             'consulta': consultas['resumen'],
             'monitoreadas': self._rep_por_razon(consultas['vehiculos']),
-            'sin_consultar': consultas['fallidas'],
+            'sin_consultar': self._rep_sin_consultar(consultas, placas, hasta),
             'razones': self._rep_razones(),
             'placas': placas,
             'historial': self._rep_historial(ultimo),
@@ -66,19 +77,27 @@ class AdtFlota360ReporteSat(models.AbstractModel):
 
     @api.model
     def sat_novedades(self):
-        """Cuántas papeletas y capturas nuevas hay, para las marcas del menú de la vista SAT."""
+        """Marcas del menú de la vista SAT: papeletas y capturas nuevas, y placas sin consultar."""
         if not self.env.user.has_group(GRUPO_GERENCIA):
             raise AccessError(_('Solo gerencia puede ver las novedades del SAT.'))
-        res = {'reporte': 0, 'capturas': 0}
+        res = {'reporte': 0, 'consultas': 0, 'capturas': 0}
         Sat = self._modelo('adt.papeleta.sat', 'primera_vez_visto')
         if Sat is not None:
-            desde = datetime.combine(self._rep_ultimo_dia(), time.min) + CORTE_UTC
+            self._rep_flush()
+            ultimo = self._rep_ultimo_dia()
+            desde = datetime.combine(ultimo, time.min) + CORTE_UTC
+            res['consultas'] = self._rep_fallidas_por_dia(desde).get(ultimo, 0)
             res['reporte'] = Sat.search_count([('primera_vez_visto', '>=', desde), ('estado_pago', '=', 'pendiente')])
         Orden = self._modelo('adt.captura.sat', 'vigente', 'primera_vez_visto')
         desde = self._cap_nuevas_desde() if Orden is not None else False
         if desde:
             res['capturas'] = Orden.search_count([('vigente', '=', True), ('primera_vez_visto', '>=', desde)])
         return res
+
+    def _rep_flush(self):
+        """El reporte lee con SQL: primero se guarda lo pendiente."""
+        for modelo in ('', '.import', '.ejecucion', '.ejecucion.linea'):
+            self.env['adt.papeleta.sat' + modelo].flush()
 
     def _rep_ultimo_dia(self):
         """Día del último reporte. Desde las 20:00 corre el día siguiente, pero su reporte existe
@@ -90,9 +109,14 @@ class AdtFlota360ReporteSat(models.AbstractModel):
     # ---------------------------------------------------------------- consultas
 
     def _rep_hubo_consulta(self, dia):
+        """Si ese día ya respondió alguna placa o terminó una corrida (aunque fallara entera)."""
         desde = datetime.combine(dia, time.min) + CORTE_UTC
+        hasta = desde + timedelta(days=1)
         return bool(self.env['adt.papeleta.sat.import'].sudo().search_count([
-            ('consultado_en', '>=', desde), ('consultado_en', '<', desde + timedelta(days=1))]))
+            ('consultado_en', '>=', desde), ('consultado_en', '<', hasta)]) or
+            self.env['adt.papeleta.sat.ejecucion'].sudo().search_count([
+                ('create_date', '>=', desde), ('create_date', '<', hasta),
+                ('state', 'not in', ('pendiente', 'en_proceso'))]))
 
     def _rep_consultas(self, desde, hasta):
         """Qué se consultó ese día: placas, horas, fallas y estado de la corrida."""
@@ -119,14 +143,14 @@ class AdtFlota360ReporteSat(models.AbstractModel):
         corridas = self.env['adt.papeleta.sat.ejecucion'].sudo().search([
             ('create_date', '>=', desde), ('create_date', '<', hasta)])
         for linea in corridas.mapped('linea_ids'):
-            vehiculos.setdefault(linea.placa, linea.vehicle_id.id)
+            vehiculos[linea.placa] = vehiculos.get(linea.placa) or linea.vehicle_id.id
             if linea.state in ('error', 'no_consultada') and linea.placa not in completas:
                 fallidas.setdefault(linea.placa, linea.mensaje or _('No se llegó a consultar.'))
         en_curso = corridas.filtered(lambda c: c.state in ('pendiente', 'en_proceso'))
-        problema = corridas.filtered(lambda c: c.state in ESTADOS_EJECUCION_MALA and c.error)[:1]
+        malas = corridas.filtered(lambda c: c.state in ESTADOS_EJECUCION_MALA and c.error)
         return {
             'vehiculos': vehiculos,
-            'fallidas': [{'placa': p, 'motivo': m} for p, m in sorted(fallidas.items())],
+            'fallidas': fallidas,
             'resumen': {
                 'hubo': bool(inicio),
                 'inicio': a_texto(inicio),
@@ -134,12 +158,67 @@ class AdtFlota360ReporteSat(models.AbstractModel):
                 'primera': bool(primera and primera >= desde),
                 'en_curso': {'procesadas': sum(en_curso.mapped('procesadas')),
                              'total': sum(en_curso.mapped('total_placas'))} if en_curso else False,
-                'problema': problema.error or False,
+                'problemas': [{
+                    'id': c.id, 'name': c.name, 'hora': a_texto(c.fecha_inicio or c.create_date), 'cancelada': c.state == 'cancelada',
+                    'consultadas': len(c.linea_ids.filtered(lambda l: l.state in CONSULTA_COMPLETA)),
+                    'total': c.total_placas, 'error': c.error} for c in malas],
             },
         }
 
+    def _rep_sin_consultar(self, consultas, placas, hasta):
+        """Placas que el monitor no pudo consultar ese día, con lo necesario para buscarlas a mano."""
+        fallidas = consultas['fallidas']
+        if not fallidas:
+            return []
+        self.env.cr.execute("""
+            SELECT DISTINCT ON (placa) placa, consultado_en, vehicle_id
+              FROM adt_papeleta_sat_import
+             WHERE placa IN %s AND consultado_en < %s AND estado_consulta IN %s
+             ORDER BY placa, consultado_en DESC, id DESC
+        """, (tuple(fallidas), hasta, CONSULTA_COMPLETA))
+        ultima = {placa: (cuando, vid) for placa, cuando, vid in self.env.cr.fetchall()}
+        vehiculo_de = {p: consultas['vehiculos'].get(p) or ultima.get(p, (None, None))[1] for p in fallidas}
+        vehiculos = self.env['fleet.vehicle'].with_context(active_test=False).browse(
+            {v for v in vehiculo_de.values() if v}).exists()
+        resumen = {r['id']: r for r in self._resumenes(vehiculos)} if vehiculos else {}
+        razon = self._rep_razon_de(vehiculos.ids)
+        conocidas = {g['placa']: len(g['papeletas']) for g in placas}
+        res = []
+        for placa, mensaje in sorted(fallidas.items()):
+            vid = vehiculo_de[placa]
+            r = resumen.get(vid) or {}
+            cuando = ultima.get(placa, (None, None))[0]
+            res.append({
+                'placa': placa, 'vehicle_id': vid if vid in resumen else False,
+                'cliente': (r.get('cliente') or {}).get('nombre') or '', 'financiera': r.get('financiera') or '',
+                'razon': razon.get(vid) or '', 'motivo': motivo_de(mensaje), 'mensaje': mensaje,
+                # Última consulta que sí respondió y cuántas papeletas tenía entonces.
+                'ultima': fields.Datetime.to_string(cuando) if cuando else False, 'papeletas': conocidas.get(placa, 0),
+            })
+        return res
+
+    def _rep_fallidas_por_dia(self, inicio):
+        """{día: placas sin ninguna consulta completa}, con el mismo criterio que _rep_consultas."""
+        self.env.cr.execute("""
+            SELECT dia, count(*)
+              FROM (SELECT placa, dia, bool_or(completa) AS completa
+                      FROM (SELECT placa, (consultado_en - interval '1 hour')::date AS dia,
+                                   coalesce(estado_consulta IN %s, false) AS completa
+                              FROM adt_papeleta_sat_import
+                             WHERE consultado_en >= %s AND coalesce(placa, '') != ''
+                             UNION ALL
+                            SELECT l.placa, (e.create_date - interval '1 hour')::date, false
+                              FROM adt_papeleta_sat_ejecucion_linea l
+                              JOIN adt_papeleta_sat_ejecucion e ON e.id = l.ejecucion_id
+                             WHERE e.create_date >= %s AND l.state IN ('error', 'no_consultada')) consultas
+                     GROUP BY placa, dia) placas
+             WHERE NOT completa
+             GROUP BY dia
+        """, (CONSULTA_COMPLETA, inicio, inicio))
+        return dict(self.env.cr.fetchall())
+
     def _rep_historial(self, ultimo):
-        """Últimos días: si hubo consulta y cuántas papeletas aparecieron o salieron."""
+        """Últimos días: si hubo consulta, cuántas papeletas aparecieron o salieron y cuántas placas fallaron."""
         desde = ultimo - timedelta(days=DIAS_HISTORIAL - 1)
         inicio = datetime.combine(desde, time.min) + CORTE_UTC
 
@@ -152,9 +231,11 @@ class AdtFlota360ReporteSat(models.AbstractModel):
         consultas = contar('adt_papeleta_sat_import', 'consultado_en')
         nuevas = contar('adt_papeleta_sat', 'primera_vez_visto')
         salieron = contar('adt_papeleta_sat', 'resuelta_en')
+        fallidas = self._rep_fallidas_por_dia(inicio)
         dias = [ultimo - timedelta(days=n) for n in range(DIAS_HISTORIAL)]
         return [{'fecha': fields.Date.to_string(d), 'hubo': bool(consultas.get(d)),
-                 'nuevas': nuevas.get(d, 0), 'salieron': salieron.get(d, 0)} for d in dias]
+                 'nuevas': nuevas.get(d, 0), 'salieron': salieron.get(d, 0),
+                 'sin_consultar': fallidas.get(d, 0)} for d in dias]
 
     # ---------------------------------------------------------------- papeletas
 
@@ -266,7 +347,8 @@ class ReportPapeletasDiario(models.AbstractModel):
 
     @api.model
     def _get_report_values(self, docids, data=None):
-        """data: fecha, razon, filtro (texto) y, si hay filtros en pantalla, las placas visibles."""
+        """data: fecha, razon, filtro (texto) y, si hay filtros en pantalla, las placas visibles.
+        Con solo='sin_consultar' imprime únicamente las placas que no se pudieron consultar."""
         data = data or {}
         rep = self.env['adt.flota360'].reporte_papeletas(data.get('fecha'))
         if not rep['disponible']:
@@ -277,10 +359,16 @@ class ReportPapeletasDiario(models.AbstractModel):
             (_('Placas con papeletas nuevas'), [g for g in filas if g['grupo'] == 'nueva']),
             (_('Placas que ya tenían papeletas'), [g for g in filas if g['grupo'] == 'antes']),
         ]
+        solo_fallidas = data.get('solo') == 'sin_consultar'
+        fallidas = rep['sin_consultar']
+        if solo_fallidas and placas is not None:
+            fallidas = [f for f in fallidas if f['placa'] in set(placas)]
         pendientes = [p for g in filas for p in g['papeletas']]
         monitoreadas = rep['monitoreadas']
         return {
             'rep': rep,
+            'solo_fallidas': solo_fallidas,
+            'fallidas': fallidas,
             'grupos': [(titulo, lista) for titulo, lista in grupos if lista],
             'salieron': [p for g in filas for p in g['salieron']],
             'razon': dict((r['id'], r['name']) for r in rep['razones']).get(razon)
