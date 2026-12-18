@@ -2213,10 +2213,8 @@ class MobileAPIController(http.Controller):
                 details.append({'field': 'apellidoPaterno', 'issue': 'Campo requerido',
                                  'rejectedValue': body.get('apellidoPaterno')})
 
+            # Opcional: el registro no pide documento y hay extranjeros con un solo apellido.
             apellido_materno = str(body.get('apellidoMaterno') or '').strip()
-            if not apellido_materno:
-                details.append({'field': 'apellidoMaterno', 'issue': 'Campo requerido',
-                                 'rejectedValue': body.get('apellidoMaterno')})
 
             fecha_val, fecha_err = _parse_fecha_nacimiento(body.get('fechaNacimiento'))
             if fecha_err:
@@ -4245,7 +4243,8 @@ def _build_expediente_documents(expediente):
         ('foto_ce_reverso', 'Carnet de Extranjería – Reverso', 'ID'),
         ('foto_pasaporte_frente', 'Pasaporte – Frente', 'ID'),
         ('foto_pasaporte_reverso', 'Pasaporte – Reverso', 'ID'),
-        ('foto_licencia', 'Licencia de Conducir', 'OTHER'),
+        ('foto_licencia', 'Licencia de Conducir – Frente', 'OTHER'),
+        ('foto_licencia_reverso', 'Licencia de Conducir – Reverso', 'OTHER'),
         ('foto_recibo', 'Recibo de Servicios', 'OTHER'),
         ('foto_sentinel_1', 'Sentinel 1', 'OTHER'),
         ('foto_sentinel_2', 'Sentinel 2', 'OTHER'),

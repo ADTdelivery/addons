@@ -830,7 +830,7 @@ class AdtSolicitudCliente(models.Model):
 
     nombres = fields.Char(required=True)
     apellido_paterno = fields.Char(string='Apellido paterno', required=True)
-    apellido_materno = fields.Char(string='Apellido materno', required=True)
+    apellido_materno = fields.Char(string='Apellido materno')
     fecha_nacimiento = fields.Date(string='Fecha de nacimiento', required=True)
     email = fields.Char(required=True, index=True)
     provincia = fields.Char()

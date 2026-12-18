@@ -319,7 +319,13 @@ class AdtExpediente(models.Model):
     obs_direccion = fields.Text()
 
 
-    foto_licencia = fields.Binary(attachment=True)
+    # Licencia por ambos lados: `foto_licencia` es el anverso (nombre histórico del campo).
+    foto_licencia = fields.Binary(attachment=True, string='Licencia - Anverso')
+    foto_licencia_reverso = fields.Binary(attachment=True, string='Licencia - Reverso')
+    licencia_reverso_obligatorio = fields.Boolean(
+        string='Reverso de licencia obligatorio', default=True, copy=False, readonly=True,
+        help='Los expedientes creados antes de pedir la licencia por ambos lados solo tienen '
+             'el anverso: para ellos el reverso es opcional (ver migración 15.0.4.5.0).')
     estado_foto_licencia = fields.Selection([
                 ('aceptado', 'Aceptado'),
                 ('rechazado', 'Rechazado')
@@ -886,7 +892,20 @@ class AdtExpediente(models.Model):
         return self._open_popup('adt_expedientes.view_foto_ingresos_popup', 'Fotos ingresos')
 
     def action_ver_foto_licencia(self):
-        return self._open_popup('adt_expedientes.view_foto_licencia_popup', 'Foto licencia')
+        return self._open_popup('adt_expedientes.view_foto_licencia_popup', 'Licencia - Anverso')
+
+    def action_ver_foto_licencia_reverso(self):
+        return self._open_popup('adt_expedientes.view_foto_licencia_reverso_popup', 'Licencia - Reverso')
+
+    def fotos_licencia_faltantes(self):
+        """Caras de la licencia que faltan: el anverso siempre; el reverso solo si es obligatorio."""
+        self.ensure_one()
+        faltan = []
+        if not self.foto_licencia:
+            faltan.append('foto_licencia')
+        if self.licencia_reverso_obligatorio and not self.foto_licencia_reverso:
+            faltan.append('foto_licencia_reverso')
+        return faltan
 
     def action_ver_foto_beneficiario(self):
         return self._open_popup('adt_expedientes.view_foto_beneficiario_popup', 'Documento del beneficiario')

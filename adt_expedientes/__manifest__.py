@@ -1,6 +1,6 @@
 {
     'name': 'ADT Expedientes',
-    'version': '15.0.4.4.0',
+    'version': '15.0.4.5.0',
     'category': 'Operations/Security',
     'summary': 'Gestión de expedientes con sistema de seguridad móvil y notificaciones push',
     'description': '''

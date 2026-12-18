@@ -38,7 +38,7 @@ EXPEDIENTE_GRUPOS = [
         ('foto_ce', 'Carnet de extranjería', [('foto_ce_frente', 'Anverso'), ('foto_ce_reverso', 'Reverso')], 'extranjero'),
         ('foto_pasaporte', 'Pasaporte (histórico)', [('foto_pasaporte_frente', 'Anverso'),
                                                     ('foto_pasaporte_reverso', 'Reverso')], 'cargado'),
-        ('foto_licencia', 'Licencia de conducir', [('foto_licencia', '')], None),
+        ('foto_licencia', 'Licencia de conducir', [('foto_licencia', 'Anverso'), ('foto_licencia_reverso', 'Reverso')], None),
     ]),
     ('solvencia', 'Ingresos y solvencia', [
         ('foto_recibo', 'Recibo de servicios', [('foto_recibo', '')], None),
@@ -361,6 +361,9 @@ class AdtFlota360Ops(models.AbstractModel):
                     extra['input'] = tipos_texto[n]
                 if n in self.CLIENTE_OBLIGATORIOS:
                     extra['required'] = True
+                if n == 'apellido_materno':
+                    # Obligatorio con DNI, opcional con CE (misma regla que res.partner).
+                    extra['opcional_ce'] = True
                 if n == 'document_number' and not rec:
                     extra['consultar'] = True
                 if verificado and n in ('document_number', 'nombre_completo', 'apellido_paterno', 'apellido_materno'):
@@ -727,6 +730,11 @@ class AdtFlota360Ops(models.AbstractModel):
             items = []
             for clave, etiqueta, fotos, condicion in docs:
                 fotos = [(f, l) for f, l in fotos if f in e._fields]
+                # Reverso de la licencia: en los expedientes anteriores al cambio es opcional,
+                # así que solo se lista si se cargó.
+                if ('licencia_reverso_obligatorio' in e._fields and not e.licencia_reverso_obligatorio
+                        and not e.foto_licencia_reverso):
+                    fotos = [(f, l) for f, l in fotos if f != 'foto_licencia_reverso']
                 if not fotos:
                     continue
                 archivos = [self._archivo(e, f, adjuntos.get(f), l) for f, l in fotos]

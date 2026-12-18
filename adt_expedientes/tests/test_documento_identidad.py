@@ -55,3 +55,19 @@ class TestDocumentoIdentidad(TransactionCase):
         report = self.env['report.adt_expedientes.report_adt_expediente_pdf']
         seccion = next(s for s in report._secciones(exp) if s['num'] == '1')
         self.assertEqual([c for c, _ in seccion['imagenes']], ['foto_dni_frente', 'foto_dni_reverso'])
+
+    def test_licencia_reverso_obligatorio_solo_en_nuevos(self):
+        nuevo = self._exp(self.peruana)
+        self.assertTrue(nuevo.licencia_reverso_obligatorio)
+        self.assertEqual(nuevo.fotos_licencia_faltantes(), ['foto_licencia', 'foto_licencia_reverso'])
+        nuevo.write({'foto_licencia': self.img})
+        self.assertEqual(nuevo.fotos_licencia_faltantes(), ['foto_licencia_reverso'])
+        nuevo.write({'foto_licencia_reverso': self.img})
+        self.assertEqual(nuevo.fotos_licencia_faltantes(), [])
+        # Expediente anterior al cambio (lo marca la migración): basta el anverso.
+        antiguo = self._exp(self.extranjera, foto_licencia=self.img)
+        antiguo.licencia_reverso_obligatorio = False
+        self.assertEqual(antiguo.fotos_licencia_faltantes(), [])
+        report = self.env['report.adt_expedientes.report_adt_expediente_pdf']
+        seccion = next(s for s in report._secciones(nuevo) if s['num'] == '2')
+        self.assertEqual([c for c, _ in seccion['imagenes']], ['foto_licencia', 'foto_licencia_reverso'])

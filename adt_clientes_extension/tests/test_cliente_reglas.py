@@ -60,10 +60,15 @@ class TestClienteReglas(TransactionCase):
             with self.assertRaises(ClienteInvalido):
                 self.Partner.adt_guardar_cliente(_datos(document_number=numero))
 
-    def test_apellido_materno_obligatorio_tambien_en_ce(self):
-        with self.assertRaises(ClienteInvalido) as e:
-            self.Partner.adt_guardar_cliente(_datos(document_number='001077238', nationality='venezuela',
+    def test_apellido_materno_opcional_en_ce(self):
+        p = self.Partner.adt_guardar_cliente(_datos(document_number='001077238', nationality='venezuela',
                                                     apellido_materno=''))
+        self.assertFalse(p.apellido_materno)
+        self.assertNotIn('Apellido materno', p.adt_faltantes_lista())
+
+    def test_apellido_materno_obligatorio_en_dni(self):
+        with self.assertRaises(ClienteInvalido) as e:
+            self.Partner.adt_guardar_cliente(_datos(apellido_materno=''))
         self.assertIn('apellido_materno', [x['field'] for x in e.exception.errores])
 
     def test_duplicado_por_vat_o_documento(self):

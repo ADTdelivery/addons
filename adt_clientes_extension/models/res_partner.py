@@ -8,6 +8,8 @@ Reglas (solo para contactos con `adt_cliente`, ver `_adt_en_alcance`):
   - Documento: solo se expone `document_number`. `vat` se escribe con el mismo valor y el
     tipo se deduce: 8 dígitos -> DNI, 9 a 12 dígitos -> Carnet de Extranjería (CE).
   - Nombre: `name` se arma siempre con nombres + apellido paterno + apellido materno.
+    El apellido materno es obligatorio con DNI y opcional con CE (hay extranjeros con un
+    solo apellido).
   - Teléfono: se normaliza; si `phone` está vacío se copia `mobile`.
   - Ubicación: se elige solo el distrito (ubigeo INEI); provincia, departamento, país,
     código postal y ciudad se deducen de él. Nunca se interpreta texto libre.
@@ -243,6 +245,9 @@ class ResPartner(models.Model):
         for campo, etiqueta in (('nombre_completo', _('Nombres')),
                                 ('apellido_paterno', _('Apellido paterno')),
                                 ('apellido_materno', _('Apellido materno'))):
+            # Con CE el apellido materno es opcional: hay extranjeros con un solo apellido.
+            if campo == 'apellido_materno' and tipo == 'ce':
+                continue
             if not _texto(self[campo]):
                 faltan.append(etiqueta)
         if not self.nationality:
@@ -556,7 +561,11 @@ class ResPartner(models.Model):
             ('apellido_materno', _('El apellido materno es obligatorio.')),
             ('mobile', _('El celular es obligatorio.')),
         )
+        es_ce = self.adt_tipo_documento(final.get('document_number')) == 'ce'
         for campo, mensaje in obligatorios:
+            # Con CE el apellido materno es opcional: hay extranjeros con un solo apellido.
+            if campo == 'apellido_materno' and es_ce:
+                continue
             if not final.get(campo):
                 errores.append({'field': campo, 'code': 'OBLIGATORIO', 'message': mensaje})
         movil = final.get('mobile')
@@ -564,7 +573,7 @@ class ResPartner(models.Model):
             errores.append({'field': 'mobile', 'code': 'CELULAR_FORMATO',
                             'message': _('El celular debe tener 9 dígitos y empezar con 9, '
                                          'o llevar el código de su país (+57…).')})
-        if self.adt_tipo_documento(final.get('document_number')) == 'ce' and not final.get('nationality'):
+        if es_ce and not final.get('nationality'):
             errores.append({'field': 'nationality', 'code': 'OBLIGATORIO',
                             'message': _('La nacionalidad es obligatoria para un Carnet de Extranjería.')})
         if final.get('nationality'):

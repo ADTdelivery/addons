@@ -1159,7 +1159,8 @@ class AdtExpedientesMobileAPI(http.Controller):
             missing.append('nationality')
 
         # common documents
-        for f in ['foto_licencia', 'foto_recibo', 'foto_sentinel_1']:
+        missing += rec.fotos_licencia_faltantes()
+        for f in ['foto_recibo', 'foto_sentinel_1']:
             if not getattr(rec, f):
                 missing.append(f)
 
@@ -1483,7 +1484,8 @@ class AdtExpedientesMobileAPI(http.Controller):
                 missing.append('nationality')
 
             # common documents
-            for f in ['foto_licencia', 'foto_recibo', 'foto_sentinel_1']:
+            missing += r.fotos_licencia_faltantes()
+            for f in ['foto_recibo', 'foto_sentinel_1']:
                 if not getattr(r, f):
                     missing.append(f)
 
@@ -1975,6 +1977,11 @@ class AdtExpedientesMobileAPI(http.Controller):
 
             # general docs always apply
             general = ['foto_licencia', 'foto_recibo', 'foto_sentinel_1']
+            # Reverso de la licencia: solo cuenta en los expedientes donde es obligatorio.
+            if r.licencia_reverso_obligatorio:
+                required.append('foto_licencia_reverso')
+                if r.foto_licencia_reverso and r.estado_foto_licencia == 'aceptado':
+                    completed.append('foto_licencia_reverso')
             for f in general:
                 required.append(f)
                 if getattr(r, f) and getattr(r, f.replace('foto', 'estado').replace('sentinel_1', 'foto_sentinel_1'), None) is None:
@@ -2051,7 +2058,9 @@ class AdtExpedientesMobileAPI(http.Controller):
                     }
 
             # Expose licencia, recibo and sentinel as top-level keys (mobile-friendly)
+            # `licencia` es el anverso (clave histórica); el reverso va aparte.
             licencia = doc_field(r, 'foto_licencia', 'estado_foto_licencia', 'obs_foto_licencia')
+            licencia_reverso = doc_field(r, 'foto_licencia_reverso', 'estado_foto_licencia', 'obs_foto_licencia')
             recibo = doc_field(r, 'foto_recibo', 'estado_foto_recibo', 'obs_foto_recibo')
             sentinel = {
                 'sentinel_1': doc_field(r, 'foto_sentinel_1', 'estado_foto_sentinel', 'obs_foto_sentinel'),
@@ -2142,6 +2151,8 @@ class AdtExpedientesMobileAPI(http.Controller):
                 'meta': meta,
                 'identity': identity,
                 'licencia': licencia,
+                'licencia_reverso': licencia_reverso,
+                'licencia_reverso_obligatorio': bool(r.licencia_reverso_obligatorio),
                 'recibo': recibo,
                 'sentinel': sentinel,
                 'ingresos': ingresos,

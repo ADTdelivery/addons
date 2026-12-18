@@ -62,13 +62,14 @@ class SimuladorFinanciamientoController(http.Controller):
     def clientes_crear(self, documento=None, nombres=None, apellido_paterno=None, apellido_materno=None,
                        celular=None, email=None, **kw):
         """Registra un cliente con el punto de entrada único (mismas reglas que la app de ventas
-        y Flota 360): documento DNI/CE, nombres y ambos apellidos, y celular son obligatorios."""
+        y Flota 360): documento DNI/CE, nombres, apellido paterno y celular son obligatorios;
+        el apellido materno solo con DNI (lo valida `adt_guardar_cliente`)."""
         try:
             datos = {
                 'document_number': self._texto(documento, 'documento', obligatorio=True),
                 'nombre_completo': self._texto(nombres, 'nombres', obligatorio=True),
                 'apellido_paterno': self._texto(apellido_paterno, 'apellido_paterno', obligatorio=True),
-                'apellido_materno': self._texto(apellido_materno, 'apellido_materno', obligatorio=True),
+                'apellido_materno': self._texto(apellido_materno, 'apellido_materno'),
                 'mobile': self._texto(celular, 'celular', obligatorio=True),
             }
             email = self._texto(email, 'email')

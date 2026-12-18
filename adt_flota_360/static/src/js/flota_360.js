@@ -3016,6 +3016,11 @@ odoo.define('adt_flota_360.Flota360', function (require) {
         _errorCampo: function (c, v) {
             var vacio = v === false || v === '' || v === undefined || v === null;
             if (vacio) {
+                // Apellido materno: obligatorio con DNI, opcional con CE (9 a 12 dígitos).
+                var doc = String((this._modal && this._modal.valores && this._modal.valores.document_number) || '').replace(/\s/g, '');
+                if (c.opcional_ce && /^\d{9,12}$/.test(doc)) {
+                    return '';
+                }
                 return c.required && !c.virtual && c.type !== 'file' && c.type !== 'adjuntos' ? 'Este campo es obligatorio.' : '';
             }
             if (c.input === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v).trim())) {

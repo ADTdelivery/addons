@@ -97,10 +97,24 @@
         <field name="name">foto.licencia.popup</field>
         <field name="model">adt.expediente</field>
         <field name="arch" type="xml">
-            <form string="Foto licencia de conducir">
+            <form string="Licencia de conducir - Anverso">
                 <sheet>
                     <group>
                         <field name="foto_licencia" widget="image"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_foto_licencia_reverso_popup" model="ir.ui.view">
+        <field name="name">foto.licencia.reverso.popup</field>
+        <field name="model">adt.expediente</field>
+        <field name="arch" type="xml">
+            <form string="Licencia de conducir - Reverso">
+                <sheet>
+                    <group>
+                        <field name="foto_licencia_reverso" widget="image"/>
                     </group>
                 </sheet>
             </form>
@@ -603,6 +617,7 @@
                                 <strong>2. Licencia</strong>
                             </div>
 
+                            <div class="text-muted">Anverso</div>
                             <field name="foto_licencia" widget="binary" nolabel="1"/>
 
                             <div attrs="{'invisible': [('foto_licencia','=',False)]}" class="text-success">
@@ -618,6 +633,25 @@
                                     class="btn-primary"
                                     attrs="{'invisible': [('foto_licencia','=',False)]}"/>
                             <button name="action_editar_imagen" type="object" string="Editar" icon="fa-crop" class="btn-secondary" context="{'campo_imagen': 'foto_licencia'}" attrs="{'invisible': [('foto_licencia','=',False)]}"/>
+
+                            <field name="licencia_reverso_obligatorio" invisible="1"/>
+                            <div class="text-muted mt-3">
+                                Reverso
+                                <span attrs="{'invisible': [('licencia_reverso_obligatorio','=',True)]}">(opcional en este expediente)</span>
+                            </div>
+                            <field name="foto_licencia_reverso" widget="binary" nolabel="1"/>
+                            <div attrs="{'invisible': [('foto_licencia_reverso','=',False)]}" class="text-success">
+                                ✔ Imagen cargada
+                            </div>
+                            <div attrs="{'invisible': ['|', ('foto_licencia_reverso','!=',False), ('licencia_reverso_obligatorio','=',False)]}" class="text-danger">
+                                ✘ Sin imagen
+                            </div>
+                            <button name="action_ver_foto_licencia_reverso"
+                                    type="object"
+                                    string="Ver reverso"
+                                    class="btn-primary"
+                                    attrs="{'invisible': [('foto_licencia_reverso','=',False)]}"/>
+                            <button name="action_editar_imagen" type="object" string="Editar" icon="fa-crop" class="btn-secondary" context="{'campo_imagen': 'foto_licencia_reverso'}" attrs="{'invisible': [('foto_licencia_reverso','=',False)]}"/>
                         </group>
 
                         <group col="2">

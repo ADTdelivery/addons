@@ -34,7 +34,7 @@ _LOGO = 'adt_expedientes/static/img/adt_logo.png'
 # licencia, tarjeta de propiedad); el resto, 'completa' = una hoja por imagen.
 MITAD = {
     'foto_dni_frente', 'foto_dni_reverso', 'foto_ce_frente', 'foto_ce_reverso',
-    'foto_pasaporte_frente', 'foto_pasaporte_reverso', 'foto_licencia',
+    'foto_pasaporte_frente', 'foto_pasaporte_reverso', 'foto_licencia', 'foto_licencia_reverso',
     'foto_tarjeta_propiedad_frente', 'foto_tarjeta_propiedad_reverso', 'foto_beneficiario_documento',
 }
 
@@ -201,7 +201,8 @@ class ReportAdtExpedientePdf(models.AbstractModel):
             ]),
             sec('', 'Vehículo', [('Vehículo', _sel(doc, 'vehiculo'))]),
             sec('1', 'Documento de identidad', imagenes=fotos_identidad),
-            sec('2', 'Licencia', imagenes=[('foto_licencia', 'Licencia')]),
+            sec('2', 'Licencia', imagenes=[('foto_licencia', 'Licencia - Anverso'),
+                                           ('foto_licencia_reverso', 'Licencia - Reverso')]),
             sec('3', 'Recibo de luz o agua (últimos 2 meses)', imagenes=[('foto_recibo', 'Recibo de luz o agua')]),
             sec('4', 'Sentinel - Score / Deudas', imagenes=[
                 ('foto_sentinel_1', 'Score'), ('foto_sentinel_2', 'Deudas / Servicios')]),
