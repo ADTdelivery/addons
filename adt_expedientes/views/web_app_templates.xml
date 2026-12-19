@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Página propia (sin el cliente web de Odoo): la misma pantalla de expedientes de la app. -->
+    <template id="web_app_page" name="ADT Expedientes (web)">&lt;!DOCTYPE html&gt;
+<html lang="es">
+    <head>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+        <meta name="theme-color" content="#F4F5F9"/>
+        <title>Expedientes · ADT</title>
+        <link rel="icon" href="/adt_expedientes/static/img/adt_logo.png"/>
+        <link rel="preload" as="font" type="font/ttf" crossorigin="anonymous" href="/adt_expedientes/static/src/webapp/figtree.ttf"/>
+        <link rel="stylesheet" t-attf-href="/adt_expedientes/static/src/webapp/app.css?v=#{version}"/>
+    </head>
+    <body>
+        <div id="app"
+             t-att-data-user-id="usuario['id']"
+             t-att-data-user-name="usuario['nombre']"
+             t-att-data-odoo="'1' if puede_ir_a_odoo else '0'"
+             t-att-data-version="version"/>
+        <noscript>Activa JavaScript para usar esta pantalla.</noscript>
+        <script t-attf-src="/adt_expedientes/static/src/webapp/app.js?v=#{version}"/>
+    </body>
+</html>
+    </template>
+</odoo>

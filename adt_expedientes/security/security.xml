@@ -7,6 +7,13 @@
         <field name="name">Supervisor Expedientes</field>
     </record>
 
+    <!-- Vendedoras que suben expedientes desde el navegador: al iniciar sesión entran directo a
+         /adt/expedientes (misma pantalla que la app) y no ven el menú de Odoo. -->
+    <record id="group_expediente_web" model="res.groups">
+        <field name="name">Expedientes web (vendedoras)</field>
+        <field name="comment">Al iniciar sesión entra directo a la pantalla de expedientes (/adt/expedientes), igual a la de la app, en lugar del menú de Odoo.</field>
+    </record>
+
     <!-- Permisos de acceso para FCM Device -->
     <record id="access_adt_fcm_device" model="ir.model.access">
         <field name="name">access_adt_fcm_device</field>

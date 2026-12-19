@@ -2117,6 +2117,10 @@ class AdtExpedientesMobileAPI(http.Controller):
                 'expediente_id': r.id,
                 'state': r.state,
                 'fecha': str(r.fecha) if getattr(r, 'fecha', False) else None,
+                # La moto y el motivo de rechazo para cualquier ocupación (ingresos.vehiculo
+                # solo viene con mototaxistas). Los usa la vista web de expedientes.
+                'vehiculo': r.vehiculo,
+                'motivo_rechazo': r.motivo_rechazo,
                 'cliente': {
                     'id': cliente.id if cliente else None,
                     'nombre_completo': cliente.name if cliente else None,
