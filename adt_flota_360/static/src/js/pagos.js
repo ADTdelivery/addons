@@ -1,6 +1,7 @@
 odoo.define('adt_flota_360.Pagos', function (require) {
     'use strict';
     var Flota360 = require('adt_flota_360.Flota360');
+    var Exito = require('adt_flota_360.Exito');
     var esc = _.escape;
     var TYPES = {
         'adt.register.payment': ['cuota', 'default_cuota_id'],
@@ -259,8 +260,7 @@ odoo.define('adt_flota_360.Pagos', function (require) {
         _mostrarPagoOk: function (res) {
             var resto = res.siguiente;
             var html = '<div class="adt_f360__paid" role="status">' +
-                '<svg class="adt_f360__paid-check" viewBox="0 0 52 52" aria-hidden="true">' +
-                    '<circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L37.5 19"/></svg>' +
+                Exito.check() +
                 '<h2 id="adt_f360_modal_t">Pago registrado</h2>' +
                 '<p class="adt_f360__paid-amount">' + esc(money(res.total, res.moneda)) + '</p>' +
                 '<p class="adt_f360__paid-meta">' + esc(res.concepto || '') + (res.operacion ? ' · Op. ' + esc(res.operacion) : '') + '</p>' +

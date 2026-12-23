@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Contactos: lista de personas y empresas, alta y edición con el diseño del CRM. Todo en JS. -->
+    <record id="action_flota_360_contactos" model="ir.actions.client">
+        <field name="name">Contactos</field>
+        <field name="tag">adt_flota_360_contactos</field>
+    </record>
+    <menuitem id="menu_adt_flota_360_contactos"
+              name="11. Contactos"
+              parent="menu_adt_flota_360_root"
+              action="action_flota_360_contactos"
+              sequence="11"
+              groups="fleet.fleet_group_user"/>
+</odoo>

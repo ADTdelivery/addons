@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- Contactos: la lista y el panel lateral de alta y edición. El contenido lo pinta el JS. -->
+    <t t-name="adt_flota_360.Contactos">
+        <div class="o_action adt_fcrm adt_fcon">
+            <div class="adt_fcrm__scroll">
+                <main class="adt_fcrm__main" data-ref="main"/>
+            </div>
+            <div class="adt_fcrm__drawer-wrap" data-ref="drawer"/>
+        </div>
+    </t>
+
+</templates>

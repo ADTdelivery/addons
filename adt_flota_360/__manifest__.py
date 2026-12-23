@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'ADT Flota 360',
-    'version': '15.0.1.24.0',
+    'version': '15.0.1.25.0',
     'category': 'Human Resources/Fleet',
     'summary': 'Vista unificada del vehículo: buscador por placa, cliente o documento y estado de todos los módulos',
     'description': """
@@ -52,6 +52,8 @@ DNI/RUC o teléfono del cliente) y ver de un vistazo su estado en cada módulo:
   filtros (sin contactar, estancadas, actividades vencidas), y ficha con datos del prospecto,
   simulaciones, Sentinel, expediente y cuenta, actividades y bitácora; Equipo (ventas, comisiones y
   cartera por asesora, reasignar) y Ajustes (ritmo por etapa, motivos de pérdida y reglas)
+* Contactos: la lista de personas y empresas con buscador, cuántos tienen datos incompletos o el
+  documento sin verificar, y el alta y la edición en un formulario que consulta primero el DNI / CE
 
 Cada módulo es opcional: si no está instalado, su sección no se muestra.
 La ficha del vehículo se abre a pantalla completa con un menú por áreas
@@ -78,10 +80,13 @@ con las validaciones y el registro contable de ADT Comercial.
         'report/transferencia_report.xml',
         'report/papeletas_report.xml',
         'views/flota_360_crm_views.xml',
+        'views/flota_360_contactos_views.xml',
     ],
     'assets': {
         'web.assets_backend': [
             'adt_flota_360/static/src/scss/flota_360.scss',
+            'adt_flota_360/static/src/js/adt_exito.js',
+            'adt_flota_360/static/src/scss/adt_exito.scss',
             'adt_flota_360/static/src/js/flota_360.js',
             'adt_flota_360/static/src/js/pagos.js',
             'adt_flota_360/static/src/scss/pagos.scss',
@@ -115,6 +120,8 @@ con las validaciones y el registro contable de ADT Comercial.
             'adt_flota_360/static/src/scss/flota_360_transferencias.scss',
             'adt_flota_360/static/src/js/flota_360_crm.js',
             'adt_flota_360/static/src/scss/flota_360_crm.scss',
+            'adt_flota_360/static/src/js/flota_360_contactos.js',
+            'adt_flota_360/static/src/scss/flota_360_contactos.scss',
         ],
         'web.assets_qweb': [
             'adt_flota_360/static/src/xml/flota_360.xml',
@@ -128,6 +135,7 @@ con las validaciones y el registro contable de ADT Comercial.
             'adt_flota_360/static/src/xml/flota_360_expedientes.xml',
             'adt_flota_360/static/src/xml/flota_360_transferencias.xml',
             'adt_flota_360/static/src/xml/flota_360_crm.xml',
+            'adt_flota_360/static/src/xml/flota_360_contactos.xml',
         ],
     },
     'installable': True,

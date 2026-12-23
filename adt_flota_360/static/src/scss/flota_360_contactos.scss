@@ -1,0 +1,95 @@
+// Contactos — usa las piezas del CRM (.adt_fcrm__*); aquí solo el panel lateral del formulario.
+
+$fc-ink: #141B2D;
+$fc-muted: #566070;
+$fc-line: #E3E6EB;
+$fc-line-2: #D3D8E0;
+$fc-blue: #2F55D4;
+$fc-blue-d: #1E3FA8;
+$fc-blue-bg: #EEF2FE;
+$fc-ok: #1B7A49;
+$fc-ok-bg: #E4F4EA;
+$fc-crit: #8F1D17;
+$fc-crit-bg: #FDE8E8;
+
+.adt_fcon {
+    .adt_fcrm__table .adt_fcrm__small { font-size: 12px; font-weight: 600; }
+    .adt_fcrm__input[readonly] { background: #F5F6F8; color: #414A58; }
+
+    // ------------------------------------------------------------ panel lateral
+    .adt_fcon__drawer { max-width: 620px; background: #fff; }
+    .adt_fcon__head {
+        flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 16px 16px 24px; border-bottom: 1px solid $fc-line;
+        > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; } h2 { font-size: 20px; font-weight: 800; overflow-wrap: anywhere; }
+    }
+    .adt_fcon__body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 20px 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+    .adt_fcon__pie {
+        flex: none; display: flex; flex-direction: column; gap: 12px; padding: 14px 24px; border-top: 1px solid $fc-line; background: #fff;
+        > div:empty { display: none; }
+        .adt_fcrm__btn.is-primary:disabled { background: #C9CFDA; color: #fff; opacity: 1; }
+    }
+    .adt_fcon__body.is-exito { justify-content: center; }
+    .adt_fcon__pendiente { margin-right: auto; font-size: 13px; color: $fc-muted; }
+
+    // ------------------------------------------------------------ campos y errores
+    .adt_fcrm__campo > span:first-child, .adt_fcrm__campo > label { font-size: 12.5px; font-weight: 500; }
+    .adt_fcon__req { color: $fc-crit; font-style: normal; font-weight: 700; }
+    .adt_fcon__ayuda { font-size: 12.5px; font-weight: 400; color: $fc-muted; }
+    .adt_fcon__error {
+        display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; font-weight: 500; line-height: 1.35; color: $fc-crit;
+        &:empty { display: none; } svg { margin-top: 1px; }
+    }
+    .adt_fcrm__campo.is-error {
+        > span:first-child, > label { color: $fc-crit; }
+        .adt_fcrm__input { border-color: $fc-crit; background: #FFF7F7; box-shadow: 0 0 0 3px rgba(143, 29, 23, .12); }
+        .adt_fcon__ayuda { display: none; }
+    }
+    .adt_fcon__errores {
+        display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid #F0B9B5; border-left: 4px solid $fc-crit; border-radius: 10px;
+        background: $fc-crit-bg; color: $fc-crit; font-size: 13px;
+        > svg { margin-top: 1px; } > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; } b { font-weight: 600; }
+        ul { display: flex; flex-direction: column; gap: 2px; padding-left: 18px; list-style: disc; color: $fc-ink; }
+        .adt_fcrm__link { color: $fc-crit; text-decoration: underline; }
+    }
+
+    // ------------------------------------------------------------ celular: país (bandera y código) y número
+    .adt_fcon__tel { display: flex; gap: 6px; .adt_fcrm__input { flex: 1 1 auto; min-width: 0; width: auto; } }
+    .adt_fcon__pais {
+        flex: none; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 8px 0 10px; border: 1px solid $fc-line-2; border-radius: 10px;
+        background: #fff; color: $fc-ink; font-weight: 600 !important; white-space: nowrap;
+        img { border-radius: 2px; box-shadow: 0 0 0 1px rgba(20, 27, 45, .12); object-fit: cover; } svg { color: $fc-muted; }
+        &:hover, &[aria-expanded="true"] { border-color: $fc-blue; background: $fc-blue-bg; }
+    }
+    .adt_fcon__paises button {
+        img { flex: none; border-radius: 2px; box-shadow: 0 0 0 1px rgba(20, 27, 45, .12); object-fit: cover; } i { margin-left: auto; font-weight: 600; }
+        &:first-child { border-top: 0; } &[aria-selected="true"] { background: $fc-blue-bg; b { color: $fc-blue-d; } }
+    }
+
+    // ------------------------------------------------------------ distrito: caja que busca y despliega
+    .adt_fcon__caja {
+        position: relative;
+        .adt_fcrm__input { width: 100%; padding: 0 68px 0 40px; }
+        > span, > button { position: absolute; top: 0; height: 44px; display: inline-flex; align-items: center; justify-content: center; color: $fc-muted; }
+        .adt_fcon__lupa, .adt_fcon__ok { left: 0; width: 40px; pointer-events: none; }
+        .adt_fcon__ok { display: none; color: $fc-ok; }
+        .adt_fcon__flecha { right: 0; width: 36px; pointer-events: none; }
+        .adt_fcon__quitar { display: none; right: 34px; width: 32px; border: 0; background: none; &:hover { color: $fc-ink; } }
+    }
+    .adt_fcon__combo.is-elegido {
+        .adt_fcrm__input { border-color: $fc-ok; background: $fc-ok-bg; font-weight: 600; }
+        .adt_fcon__lupa, .adt_fcon__ayuda { display: none; }
+        .adt_fcon__ok { display: inline-flex; } .adt_fcon__quitar { display: inline-flex; }
+    }
+    .adt_fcon__opciones {
+        display: flex; flex-direction: column; max-height: 264px; overflow: auto; border: 1px solid $fc-blue; border-radius: 12px; background: #fff;
+        box-shadow: 0 8px 24px rgba(20, 27, 45, .14);
+        &:empty { display: none; }
+        > small { padding: 10px 14px 6px; font-size: 12px; font-weight: 600; color: $fc-muted; }
+        > span { display: flex; align-items: center; gap: 8px; padding: 12px 14px; font-size: 13px; font-weight: 400; color: $fc-muted; }
+        button {
+            display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 14px; border: 0; border-top: 1px solid #ECEEF3; background: #fff; color: $fc-ink; text-align: left;
+            svg { color: $fc-muted; } b { font-weight: 600; } i { font-style: normal; font-size: 12.5px; color: $fc-muted; }
+            &:hover, &:focus { background: $fc-blue-bg; outline: 0; b, svg { color: $fc-blue-d; } }
+        }
+    }
+}

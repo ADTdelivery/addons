@@ -72,13 +72,7 @@
     text-align: center;
     h2 { margin-top: 14px; font-size: 18px; font-weight: 600; color: var(--f3-ink); }
 }
-.adt_f360__paid-check {
-    width: 72px;
-    height: 72px;
-    animation: adt_f360_pop .45s cubic-bezier(.3, 1.4, .5, 1) both;
-    circle { fill: var(--f3-ok-bg); stroke: var(--f3-ok); stroke-width: 2.5; stroke-dasharray: 151; stroke-dashoffset: 151; animation: adt_f360_draw .5s ease-out .05s forwards; }
-    path { fill: none; stroke: var(--f3-ok); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 36; stroke-dashoffset: 36; animation: adt_f360_draw .3s ease-out .45s forwards; }
-}
+// El check animado es el común del módulo (.adt_exito__check, scss/adt_exito.scss).
 .adt_f360__paid-amount { margin-top: 6px; font-size: 28px; font-weight: 700; color: var(--f3-ok); font-variant-numeric: tabular-nums; }
 .adt_f360__paid-meta { margin-top: 2px; color: var(--f3-muted); font-size: 12.5px; }
 .adt_f360__paid-note {
@@ -97,12 +91,9 @@
     & + & { margin-top: 8px; }
 }
 .adt_f360__modal-foot.is-center { justify-content: center; }
-@keyframes adt_f360_draw { to { stroke-dashoffset: 0; } }
-@keyframes adt_f360_pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-    .adt_f360__modal.is-paid, .adt_f360__paid-check, .adt_f360__receipt-total strong.is-bump { animation: none; }
-    .adt_f360__paid-check circle, .adt_f360__paid-check path { animation: none; stroke-dashoffset: 0; }
+    .adt_f360__modal.is-paid, .adt_f360__receipt-total strong.is-bump { animation: none; }
 }
 @media (max-width: 600px) {
     .adt_f360__receipt { margin: 0 12px 12px; padding: 12px; }

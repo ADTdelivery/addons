@@ -1,0 +1,19 @@
+// Animación de éxito de ADT (js/adt_exito.js): el check verde que se dibuja. Una sola para todo el módulo.
+
+.adt_exito {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px 24px; text-align: center;
+    h2 { margin: 10px 0 0; font-size: 20px; font-weight: 700; color: #141B2D; }
+    p { margin: 0; color: #566070; overflow-wrap: anywhere; }
+}
+.adt_exito__check {
+    flex: none; width: 72px; height: 72px;
+    animation: adt_exito_pop .45s cubic-bezier(.3, 1.4, .5, 1) both;
+    circle { fill: #E4F4EA; stroke: #1B7A49; stroke-width: 2.5; stroke-dasharray: 151; stroke-dashoffset: 151; animation: adt_exito_draw .5s ease-out .05s forwards; }
+    path { fill: none; stroke: #1B7A49; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 36; stroke-dashoffset: 36; animation: adt_exito_draw .3s ease-out .45s forwards; }
+}
+@keyframes adt_exito_draw { to { stroke-dashoffset: 0; } }
+@keyframes adt_exito_pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .adt_exito__check { animation: none; circle, path { animation: none; stroke-dashoffset: 0; } }
+}
