@@ -168,7 +168,6 @@ class FieldModels(models.Model):
         inicial = cuenta.monto_inicial if cuenta else 0.0
         financiado = cuenta.monto_fraccionado if cuenta else 0.0
         total = inicial + financiado
-        garantia = (cuenta.fin_monto_credito or cuenta.cf_monto_credito) if cuenta else 0.0
 
         return {
             'cuenta': cuenta,
@@ -201,7 +200,6 @@ class FieldModels(models.Model):
             'financiado_fmt': self._monto_fmt(financiado),
             'financiado_letras': self._monto_letras(financiado),
             'cuota_fmt': self._monto_fmt(cuenta.monto_cuota if cuenta else 0.0),
-            'garantia_fmt': self._monto_fmt(garantia),
         }
 
     # ── Acciones de impresión ────────────────────────────────────────────────
