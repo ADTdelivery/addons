@@ -270,10 +270,11 @@ class ResPartner(models.Model):
                                 % (rec.display_name, ', '.join(faltan)))
         return True
 
-    def adt_datos_legales(self):
-        """Datos del firmante tal como se imprimen. Valida antes de devolverlos."""
+    def adt_datos_legales(self, validar=True):
+        """Datos del firmante tal como se imprimen. Con `validar` bloquea si falta alguno."""
         self.ensure_one()
-        self.adt_validar_legal()
+        if validar:
+            self.adt_validar_legal()
         tipo = self.adt_tipo_documento(self.document_number)
         distrito = self.l10n_pe_district
         provincia = distrito.city_id

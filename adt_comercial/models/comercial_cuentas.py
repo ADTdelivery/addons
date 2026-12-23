@@ -71,12 +71,12 @@ class ADTComercialCuentas(models.Model):
                 'firma_celular': datos['celular'],
             })
 
-    def _adt_datos_firmante(self):
+    def _adt_datos_firmante(self, validar=True):
         """Datos del firmante para imprimir: la copia fija si existe; si no (cuentas aprobadas
-        antes de existir la copia), los datos actuales del contacto, solo si están completos."""
+        antes de existir la copia), los datos actuales del contacto. Con `validar` bloquea si están incompletos."""
         self.ensure_one()
         if not self.firma_fecha:
-            return self.partner_id.adt_datos_legales()
+            return self.partner_id.adt_datos_legales(validar=validar)
         es_ce = self.firma_doc_tipo == 'CE'
         partes = [self.firma_direccion, self.firma_distrito, self.firma_provincia, self.firma_departamento]
         return {

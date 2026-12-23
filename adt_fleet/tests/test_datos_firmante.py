@@ -6,8 +6,8 @@ from odoo.tests.common import SavepointCase, tagged
 
 @tagged('post_install', '-at_install')
 class TestDatosFirmante(SavepointCase):
-    """Aprobar el crédito toma una copia fija del firmante; el contrato y el acta la imprimen
-    y nunca salen con datos en blanco."""
+    """Aprobar el crédito toma una copia fija del firmante; el contrato y el acta la imprimen.
+    Aprobar exige los datos completos; imprimir nunca se bloquea por un dato que falte."""
 
     @classmethod
     def setUpClass(cls):
@@ -56,9 +56,30 @@ class TestDatosFirmante(SavepointCase):
         self.assertEqual(cuenta.state, 'borrador')
         self.assertFalse(cuenta.firma_fecha)
 
-    def test_contrato_no_se_imprime_en_blanco(self):
-        antiguo = self.env['res.partner'].create({'name': 'Cliente Antiguo'})
-        cuenta = self._cuenta(antiguo)
+    def _html(self, reporte):
+        return self.env.ref('adt_fleet.%s' % reporte)._render_qweb_html(self.vehiculo.ids)[0].decode()
+
+    def test_imprime_sin_distrito(self):
+        cuenta = self._cuenta(self.cliente)
         cuenta.state = 'en_curso'  # aprobada antes de existir la copia fija
-        with self.assertRaises(UserError):
-            self.vehiculo.action_print_contrato_tvs()
+        self.cliente.l10n_pe_district = False
+        v = self.vehiculo._adt_report_values()
+        self.assertEqual((v['nombre'], v['num_doc'], v['direccion']),
+                         ('JUAN PÉREZ GÓMEZ', '45879632', 'Av. Larco 123'))
+        self.assertIn('Av. Larco 123', self._html('action_report_contrato_tvs'))
+        self.assertIn('45879632', self._html('action_report_acta_vehicular'))
+
+    def test_imprime_cliente_antiguo_sin_datos(self):
+        cuenta = self._cuenta(self.env['res.partner'].create({'name': 'Cliente Antiguo'}))
+        cuenta.state = 'en_curso'
+        v = self.vehiculo._adt_report_values()
+        self.assertEqual(v['nombre'], 'CLIENTE ANTIGUO')
+        self.assertEqual((v['num_doc'], v['direccion']), ('_' * 20, '_' * 20))
+        for reporte in ('action_report_contrato_tvs', 'action_report_acta_vehicular'):
+            html = self._html(reporte)
+            self.assertIn('CLIENTE ANTIGUO', html)
+            self.assertNotIn('False', html)
+
+    def test_imprime_sin_cliente(self):
+        self.assertEqual(self.vehiculo._adt_report_values()['nombre'], '_' * 20)
+        self.assertIn('_' * 20, self._html('action_report_contrato_tvs'))

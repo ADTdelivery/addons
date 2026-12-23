@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 import re
-from odoo import _, models, fields
-from odoo.exceptions import UserError
+from odoo import models, fields
 from datetime import date as date_cls
 
 _MESES_ES = ['', 'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
@@ -9,6 +8,9 @@ _MESES_ES = ['', 'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
 
 _PERIODICIDAD_LABEL = {'semanal': 'Semanal', 'quincena': 'Quincenal', 'mensual': 'Mensual'}
 _PERIODICIDAD_POR_MES = {'semanal': 4.33, 'quincena': 2.0, 'mensual': 1.0}
+
+# Línea para completar a mano el dato del cliente que falte al imprimir
+_POR_LLENAR = '_' * 20
 
 
 class AdtFleetVehicleModel(models.Model):
@@ -141,12 +143,22 @@ class FieldModels(models.Model):
         fecha = fields.Date.context_today(self)
 
         # Datos del firmante: la copia fija tomada al aprobar el crédito; sin cuenta, los datos
-        # actuales del contacto. En ambos casos se bloquea si falta algo: nunca se imprime un
-        # documento firmable con el documento, el nombre o la dirección en blanco.
-        if not partner:
-            raise UserError(_('El vehículo %s no tiene cliente: no se puede imprimir el documento.')
-                            % (self.license_plate or self.name))
-        datos = cuenta._adt_datos_firmante() if cuenta else partner.adt_datos_legales()
+        # actuales del contacto. Imprimir nunca se bloquea por datos incompletos (eso se exige al
+        # aprobar): lo que falte sale como una línea para completarlo a mano.
+        datos = {}
+        if partner:
+            datos = (cuenta._adt_datos_firmante(validar=False) if cuenta
+                     else partner.adt_datos_legales(validar=False))
+        nombre = datos.get('nombre_completo')
+        if not (datos.get('nombres') and datos.get('apellido_paterno')):
+            nombre = partner.name or nombre  # contactos antiguos: solo tienen el nombre junto
+        num_doc = datos.get('doc_numero') or partner.vat
+        tipo_doc, tipo_doc_puntos = datos.get('doc_tipo') or 'DNI', datos.get('doc_tipo_puntos') or 'D.N.I.'
+        if re.match(r'^(10|15|16|17|20)\d{9}$', num_doc or '') and not datos.get('doc_numero'):
+            tipo_doc = tipo_doc_puntos = 'RUC'
+        direccion = datos.get('direccion_completa')
+        if not datos.get('direccion'):
+            direccion = ', '.join(filter(None, [_POR_LLENAR, direccion]))
 
         tipo_vehiculo = {
             'mototaxi': 'Motocicleta (Mototaxi)',
@@ -172,11 +184,11 @@ class FieldModels(models.Model):
         return {
             'cuenta': cuenta,
             'partner': partner,
-            'nombre': (datos['nombre_completo'] or '').upper(),
-            'tipo_doc': datos['doc_tipo'],
-            'tipo_doc_puntos': datos['doc_tipo_puntos'],
-            'num_doc': datos['doc_numero'],
-            'direccion': datos['direccion_completa'],
+            'nombre': (nombre or _POR_LLENAR).upper(),
+            'tipo_doc': tipo_doc,
+            'tipo_doc_puntos': tipo_doc_puntos,
+            'num_doc': num_doc or _POR_LLENAR,
+            'direccion': direccion,
             'rep_nombre': rep['nombre'] if rep['nombre'] != 'Representante Legal' else 'Ayte Cueva Dalia Rubí',
             'rep_dni': rep['dni'] or '48565333',
             'tipo_vehiculo': tipo_vehiculo,
@@ -205,11 +217,7 @@ class FieldModels(models.Model):
     # ── Acciones de impresión ────────────────────────────────────────────────
 
     def action_print_acta_vehicular(self):
-        for vehiculo in self:
-            vehiculo._adt_report_values()  # valida los datos del firmante antes de generar el PDF
         return self.env.ref('adt_fleet.action_report_acta_vehicular').report_action(self)
 
     def action_print_contrato_tvs(self):
-        for vehiculo in self:
-            vehiculo._adt_report_values()
         return self.env.ref('adt_fleet.action_report_contrato_tvs').report_action(self)
